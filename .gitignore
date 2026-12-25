@@ -1,0 +1,10 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.venv/
+*.db
+*.db-shm
+*.db-wal
+# The training data is several gigabytes. training/dataset.py builds it.
+/data/

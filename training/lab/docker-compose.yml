@@ -1,0 +1,62 @@
+# A network that only exists to record training data. record.sh starts it.
+name: training-lab
+
+x-client: &client
+  image: training-lab-clients
+  init: true
+  cap_add: [NET_ADMIN, NET_RAW]
+  volumes: [".:/train:ro", "/tmp/training-lab:/log"]
+  depends_on: [server-a, server-b]
+
+services:
+  server-a:
+    build: {context: ., dockerfile: servers.Dockerfile}
+    image: training-lab-servers
+    command: serve a
+    networks: {lab: {ipv4_address: 10.30.0.10}}
+  server-b:
+    image: training-lab-servers
+    command: serve b
+    networks: {lab: {ipv4_address: 10.30.0.11}}
+  people:                              # 30 people with an address each, 10.30.0.101 to 130
+    <<: *client
+    build: {context: ., dockerfile: clients.Dockerfile}
+    command: python3 people.py
+    networks: {lab: {ipv4_address: 10.30.0.100}}
+  office:                              # 60 people who share one address
+    <<: *client
+    command: python3 people.py --one-address
+    networks: {lab: {ipv4_address: 10.30.0.50}}
+  programs:                            # monitoring, backups and admins, each with an address of its own
+    <<: *client
+    command: python3 programs.py
+    networks: {lab: {ipv4_address: 10.30.0.60}}
+  scan: &attacker
+    <<: *client
+    command: python3 attacks.py scan
+    networks: {lab: {ipv4_address: 10.30.0.201}}
+  guessing:
+    <<: *client
+    command: python3 attacks.py guessing
+    networks: {lab: {ipv4_address: 10.30.0.202}}
+  dos:
+    <<: *client
+    command: python3 attacks.py dos
+    networks: {lab: {ipv4_address: 10.30.0.203}}
+  web:
+    <<: *client
+    command: python3 attacks.py web
+    networks: {lab: {ipv4_address: 10.30.0.204}}
+  orders:                              # where the "infected" computers ask for orders
+    <<: *client
+    command: python3 bots.py orders
+    networks: {lab: {ipv4_address: 10.30.0.250}}
+  bots:                                # 20 "infected" computers, 10.30.0.211 to 230
+    <<: *client
+    command: python3 bots.py
+    networks: {lab: {ipv4_address: 10.30.0.210}}
+
+networks:
+  lab:
+    driver_opts: {com.docker.network.bridge.name: training0}
+    ipam: {config: [{subnet: 10.30.0.0/24}]}

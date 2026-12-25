@@ -1,0 +1,93 @@
+# The lab: a server, an attacker, an office and the detector. start-lab.cmd starts it.
+# Nothing here can be reached from another computer.
+name: detector-lab
+
+services:
+  # The server that gets attacked: a website, SSH and FTP.
+  server:
+    build: lab/server
+    image: detector-lab-server
+    container_name: detector-server
+    hostname: server
+    networks:
+      lab:
+        ipv4_address: 10.20.0.10
+
+  # The sensor. It shares the server's network card, so it sees every packet that the server
+  # sends or gets. It may read them, but it can't change anything, and nothing connects to it.
+  sensor:
+    build: .
+    image: network-attack-detector
+    container_name: detector-sensor
+    command: python -m detector.watch eth0 --database /data/detector.db
+    network_mode: service:server
+    environment: &time
+      TZ: Asia/Kolkata
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    read_only: true
+    tmpfs: /tmp
+    volumes:
+      - detector-data:/data
+    depends_on: [server]
+    restart: unless-stopped
+
+  # The page with the alerts, at http://localhost:8090. It can't see the network's traffic.
+  page:
+    image: network-attack-detector
+    pull_policy: never
+    container_name: detector-page
+    environment: *time
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: /tmp
+    ports:
+      - 127.0.0.1:8090:8090
+    volumes:
+      - detector-data:/data
+    networks: [lab]
+    depends_on: [sensor]
+    restart: unless-stopped
+
+  # The attacker.
+  kali:
+    build: lab/kali
+    image: detector-lab-kali
+    container_name: detector-kali
+    hostname: kali
+    command: sleep infinity
+    init: true
+    volumes:
+      - ./lab/kali:/lab:ro
+      - detector-data:/results
+    networks:
+      lab:
+        ipv4_address: 10.20.0.30
+
+  # An ordinary office, for everything that must not raise an alert.
+  office:
+    image: detector-lab-kali
+    pull_policy: never
+    container_name: detector-office
+    hostname: office
+    command: sleep infinity
+    init: true
+    environment: *time
+    volumes:
+      - ./lab/office:/lab:ro
+      - detector-data:/results
+      - ./README.md:/README.md
+    networks:
+      lab:
+        ipv4_address: 10.20.0.40
+    depends_on: [kali]
+
+networks:
+  lab:
+    ipam:
+      config:
+        - subnet: 10.20.0.0/24
+
+volumes:
+  detector-data:

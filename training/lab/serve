@@ -1,0 +1,34 @@
+#!/bin/bash
+# serve fill    makes up a website: pages, pictures, answers of an API and big files
+# serve a       starts nginx (http, https), SSH and Redis
+# serve b       starts Apache (http, https, a page with a password), FTP, SSH and DNS
+case $1 in
+fill)
+    RANDOM=7
+    for n in $(seq 40); do head -c $((RANDOM % 60000 + 1500)) /dev/urandom | base64 > /srv/www/p/$n.html; done
+    for n in $(seq 200); do head -c $((RANDOM * RANDOM % 300000 + 200)) /dev/urandom > /srv/www/a/$n; done
+    for n in $(seq 20); do head -c $((RANDOM % 1500 + 40)) /dev/urandom | base64 > /srv/www/api/$n; done
+    for n in 1 2 3; do head -c $((n * 9000000)) /dev/urandom > /srv/www/big/$n; done
+    mkdir -p /srv/www/private && echo secret > /srv/www/private/index.html && htpasswd -bc /etc/lab.htpasswd admin 'admin-Tr4in!ng-2026'
+    mkdir -p /home/backup/many && for n in $(seq 120); do head -c $((RANDOM % 40000 + 100)) /dev/urandom > /home/backup/many/$n; done
+    chown -R backup /home/backup
+    ;;
+a)
+    printf 'server { listen 80 default_server; listen 8080; listen 443 ssl; ssl_certificate /etc/ssl/lab.crt; ssl_certificate_key /etc/ssl/lab.key; root /srv/www; location = /login { return 200 "wrong password"; } }' > /etc/nginx/sites-enabled/default
+    printf 'PerSourcePenalties no\nMaxAuthTries 3\nMaxStartups 100\n' > /etc/ssh/sshd_config.d/lab.conf
+    /usr/sbin/sshd
+    redis-server --bind 0.0.0.0 --protected-mode no --daemonize yes > /dev/null
+    exec nginx -g 'daemon off;'
+    ;;
+b)
+    a2enmod -q ssl headers
+    printf 'ServerName lab\n<Directory /srv/www>\nRequire all granted\nOptions Indexes\n</Directory>\n<Directory /srv/www/private>\nAuthType Basic\nAuthName lab\nAuthUserFile /etc/lab.htpasswd\nRequire valid-user\n</Directory>\n' > /etc/apache2/conf-enabled/lab.conf
+    printf '<VirtualHost *:80>\nDocumentRoot /srv/www\n</VirtualHost>\n<VirtualHost *:443>\nDocumentRoot /srv/www\nSSLEngine on\nSSLCertificateFile /etc/ssl/lab.crt\nSSLCertificateKeyFile /etc/ssl/lab.key\n</VirtualHost>\n' > /etc/apache2/sites-enabled/000-default.conf
+    printf 'PerSourcePenalties no\nMaxStartups 100\n' > /etc/ssh/sshd_config.d/lab.conf
+    printf 'listen=YES\nlisten_ipv6=NO\nlocal_enable=YES\nwrite_enable=YES\nsecure_chroot_dir=/var/run/vsftpd/empty\npam_service_name=vsftpd\npasv_min_port=30000\npasv_max_port=39999\n' > /etc/vsftpd.conf
+    /usr/sbin/sshd
+    vsftpd &
+    dnsmasq --no-daemon --no-resolv --no-hosts --address=/#/10.30.0.10 > /dev/null 2>&1 &
+    exec apache2ctl -D FOREGROUND
+    ;;
+esac

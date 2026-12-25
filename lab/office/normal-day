@@ -1,0 +1,30 @@
+#!/bin/bash
+# An ordinary day at the office, in about two minutes. None of this may raise an alert.
+page() { curl -s -o /dev/null --parallel "http://server/$1.html" "http://server/picture1.jpg?$1" -o /dev/null "http://server/picture2.jpg?$1" -o /dev/null "http://server/page.js?$1" -o /dev/null; }
+asha() { sshpass -p "${2:-kT7-pLz4-wQx}" ssh -o StrictHostKeyChecking=no -o LogLevel=ERROR asha@server "$1"; }
+
+echo "A monitoring program asks the website every 10 seconds whether it is still there."
+(for _ in $(seq 12); do curl -s -o /dev/null http://server/; sleep 10; done) &
+
+echo "Twelve people look at the website."
+for person in $(seq 12); do
+    (for visit in index prices contact login; do page $visit; sleep $((RANDOM % 6 + 1)); done) &
+    sleep 1
+done
+
+echo "Three of them download the catalogue."
+for _ in 1 2 3; do curl -s -o /dev/null http://server/catalogue.pdf & sleep 2; done
+
+echo "Asha signs in with SSH three times, and mistypes her password once."
+asha 'uptime; ls -la /var/www/html' > /dev/null
+asha 'true' 'kT7-pLz4-wQ' 2> /dev/null
+asha 'df -h; sleep 15; ps aux' > /dev/null
+asha 'head -c 3000000 /dev/urandom' > /dev/null
+
+echo "Then she sends two reports with FTP and gets one back."
+head -c 700000 /dev/urandom > /tmp/report.xlsx
+curl -s -T /tmp/report.xlsx "ftp://asha:kT7-pLz4-wQx@server/report-1.xlsx"
+curl -s -T /tmp/report.xlsx "ftp://asha:kT7-pLz4-wQx@server/report-2.xlsx"
+curl -s -o /dev/null "ftp://asha:kT7-pLz4-wQx@server/report-1.xlsx"
+wait
+echo "The day is over."
