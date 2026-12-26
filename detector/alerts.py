@@ -125,6 +125,7 @@ class Alert:
     id: int | None = None
     saved: int = 0
     told: int = 0  # how urgent it was when somebody was told about it
+    counted: bool = False  # as a new alert. If it gets worse, somebody is told again, but it is the same one
 
     KEEP: ClassVar[int] = 200
 

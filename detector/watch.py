@@ -220,7 +220,8 @@ class Sensor:
 
     def step(self, connections: list[Connection], save: bool = False) -> None:
         for alert in self.detector.know(everything=save) + self.detector.judge(connections):
-            self.raised[alert.kind] += alert.id is None
+            self.raised[alert.kind] += not alert.counted
+            alert.counted = True
             what = known.detail(alert) if alert.kind in BY_RULES else alert.detail()
             self.tell(f"{time.strftime('%H:%M:%S', time.localtime(alert.raised))}  {KINDS[alert.kind].name}: {what}")
         if save or time.monotonic() - self.saved > 1:

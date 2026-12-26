@@ -87,9 +87,10 @@ def test_the_attack_in_the_lab(rules, model, tmp_path):
     """One of the five weaknesses is really there. Without the rules, nobody notices."""
     for some, alerts in ((rules, 1), (None, 0)):
         store = Store(tmp_path / f"{alerts}.db")
+        sensor = Sensor(Detector(model, some), store, "test", lambda text: None)
         with gzip.open(RECORDINGS / "6-known-weaknesses.pcap.gz") as file:
-            Sensor(Detector(model, some), store, "test", lambda text: None).recording(file)
-        assert len(store.alerts()) == alerts
+            sensor.recording(file)
+        assert len(store.alerts()) == sum(sensor.raised.values()) == alerts
         if alerts:
             assert store.alerts()[0]["urgent"] == 3
             assert store.alerts()[0]["detail"].endswith("CVE-2021-41773 worked on port 8080.")
