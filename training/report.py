@@ -11,7 +11,7 @@ from detector.alerts import KINDS
 
 ROOT = pathlib.Path(__file__).parent.parent
 NETWORKS = {"2017": "the office of 2017", "2018": "the cloud of 2018", "own": "my own network"}
-ALLOWED = 1  # false alerts of a model in all networks together
+ALLOWED = 1  # false alert of a model in all networks together
 
 
 def read(name):
@@ -44,45 +44,45 @@ def count(result):
 
 
 def threshold_of(results, model):
-    """The lowest threshold with hardly any false alert, or the highest one if there is none like that."""
-    thresholds = list(results["2017"][model])
-    for threshold in thresholds:
-        false = [network[model][threshold]["false"] for network in results.values()]
-        if None not in false and sum(false) <= ALLOWED:
+    """The lowest threshold with hardly any false alert, or the highest one if there is none like that.
+
+    My own network doesn't count here. A model that only knows the public ones can't cope with it at all.
+    """
+    others = [network for network in results if network not in ("own", "prague, without own")]
+    for threshold in results["2017"][model]:
+        if sum(results[network][model][threshold]["false"] for network in others) <= ALLOWED:
             return threshold
-    return thresholds[-1]
+    return threshold
+
+
+def share(pair):
+    return f"{pair[0] / pair[1]:.0%}"
 
 
 def compare_models(results):
-    rows = []
-    for model in results["2017"]:
-        threshold = threshold_of(results, model)
-        chosen = {network: models[model][threshold] for network, models in results.items()}
-        noticed, attacks = map(sum, zip(*(count(chosen[network]) for network in NETWORKS), strict=True))
-        strangers, all_of_them = chosen["2018"]["strangers"]
-        false = [result["false"] for result in chosen.values()]
-        total = "thousands" if None in false else f"{sum(false):,}"
-        rows.append([model, f"{noticed} of {attacks}", f"{strangers} of {all_of_them}", total])
-    rows[0] = [f"**{cell}**" for cell in rows[0]]
-    return table(["Model", "Attacks noticed", "Real attackers noticed", "False alerts"], rows)
+    """The networks that no model has seen, as rows, and the models as columns."""
+    models = list(results["2017"])
+    chosen = {model: {name: results[name][model][threshold_of(results, model)] for name in results} for model in models}
+    rows = [["Threshold", *(threshold_of(results, model) for model in models)]]
+    for network in ("2017", "2018"):
+        cells = ["{} of {}".format(*count(chosen[model][network])) for model in models]
+        rows.append([f"Attacks noticed in {NETWORKS[network]}", *cells])
+    rows.append(["Real attackers noticed there", *("{} of {}".format(*chosen[m]["2018"]["strangers"]) for m in models)])
+    for title, networks in (
+        ("False alerts in both", ("2017", "2018")),
+        ("False alerts in Prague", ("prague, without 2017", "prague, without 2018")),
+    ):
+        rows.append([title, *(sum(chosen[model][network]["false"] for network in networks) for model in models)])
+    return table(["", *models], rows)
 
 
-def compare_networks(results):
-    models, rows = list(results["2017"]), []
-    for network, name in NETWORKS.items():
-        home = " and ".join(other for key, other in NETWORKS.items() if key != network)
-        cells = []
-        for model in models:
-            result = results[network][model][threshold_of(results, model)]
-            cells.append("{} of {}".format(*count(result)) + f", {result['false']} false")
-        rows.append([f"{name[0].upper()}{name[1:]}, after learning from {home}", *cells])
-        if network == "2018":
-            strangers = [results[network][model][threshold_of(results, model)]["strangers"] for model in models]
-            rows.append(["The real attackers there", *("{} of {}".format(*pair) for pair in strangers)])
-    for network in NETWORKS:
-        found = [results[f"prague, without {network}"][m][threshold_of(results, m)]["false"] for m in models]
-        rows.append([f"Prague, without having seen {NETWORKS[network]}", *(f"{false} false" for false in found)])
-    rows.append(["Threshold", *(threshold_of(results, model) for model in models)])
+def only_public(results):
+    """What a model makes of my own network, if it has only learned from the public ones."""
+    models, rows = list(results["own"]), []
+    chosen = {model: results["own"][model][threshold_of(results, model)] for model in models}
+    rows.append(["Harmless connections that look suspicious", *(share(chosen[m]["suspicious"]) for m in models)])
+    rows.append(["False alerts in 30 minutes", *(chosen[model]["false"] for model in models)])
+    rows.append(["Attacks noticed", *("{} of {}".format(*count(chosen[model])) for model in models)])
     return table(["", *models], rows)
 
 
@@ -138,7 +138,8 @@ def main():
             "importance": importance_of(card),
             "test": test_of(card),
             "unsure": unsure_of(card),
-            "networks": compare_networks(results),
+            "networks": compare_models(results),
+            "public": only_public(results),
             "unknown": unknown_attacks(read("results/unknown-attacks.json")),
         },
     )

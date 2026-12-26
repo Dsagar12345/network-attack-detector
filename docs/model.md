@@ -61,12 +61,17 @@ The last 30% of every attack, and 30% of the harmless traffic, were kept out of 
 
 ### In a network that it has never seen
 
-This is the harder question, and the one that matters. So I trained each model on two networks and let it watch the third one, and Prague too.
+This is the harder question, and the one that matters. So I trained each model on my own network and one of the two public ones, and let it watch the other one, and Prague too. Each model has its own threshold here: the lowest one with at most one false alert in all of these networks together.
 
 <!-- networks -->
 <!-- end networks -->
 
-Each model has its own threshold here: the lowest one with at most one false alert in all of these networks together.
+Then I turned it around: the models learned only from the two public networks, and watched mine. With the same thresholds as above:
+
+<!-- public -->
+<!-- end public -->
+
+No model is any good here. The public networks have almost no harmless visitors from outside, so these models take visitors for attackers. That is why the detector has learned from my network too. It also means that the detector can fail in a network that is very different from all three.
 
 ### Attacks that it has never seen
 
