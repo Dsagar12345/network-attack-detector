@@ -66,6 +66,9 @@ def fill(store, seen=None, **changes):
             "broken": 1,
             "lost": 7,
             "open": 3,
+            "connections": 2005,
+            "suspicious": 5,
+            "unsure": 200,
             "trained": "today",
             "threshold": 0.7,
         },
@@ -151,6 +154,7 @@ def test_metrics(store, page):
     fill(store)
     text = page.get("/metrics").text
     assert "detector_packets_lost_total 7\n" in text and 'detector_alerts{kind="guessing"} 1\n' in text
+    assert "detector_unsure_total 200\n" in text
     assert all(
         re.fullmatch(r"# (HELP|TYPE) detector_\w+ .+|detector_\w+(\{kind=\"\w+\"\})? [\d.]+", line)
         for line in text.splitlines()

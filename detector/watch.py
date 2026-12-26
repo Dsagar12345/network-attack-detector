@@ -43,6 +43,7 @@ class Detector:
         self.model, self.meter, self.alerts = model, Meter(), Alerts()
         self.changed: dict[int, Alert] = {}
         self.minutes: dict[int, list[int]] = {}
+        self.judged = Counter(connections=0, suspicious=0, unsure=0)
         self.counted = 0, 0
 
     def judge(self, connections: list[Connection]) -> list[Alert]:
@@ -73,6 +74,7 @@ class Detector:
         return new
 
     def count(self, connections: int, suspicious: int, unsure: int) -> None:
+        self.judged.update(connections=connections, suspicious=suspicious, unsure=unsure)
         packets, size = self.meter.packets, self.meter.bytes
         minute = self.minutes.setdefault(int(self.meter.now // 60), [0, 0, 0, 0, 0])
         for i, more in enumerate((packets - self.counted[0], size - self.counted[1], connections, suspicious, unsure)):
@@ -162,6 +164,7 @@ class Sensor:
                 "other": meter.other,
                 "lost": self.capture.lost if self.capture else 0,
                 "open": len(meter.table),
+                **self.detector.judged,
                 "trained": self.detector.model.card["trained"],
                 "threshold": self.detector.model.threshold,
             },

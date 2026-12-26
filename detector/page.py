@@ -124,16 +124,16 @@ def export(store: Store, to: pathlib.Path) -> None:
 
 def metrics(store: Store) -> str:
     """For Prometheus, so that a company can watch the detector itself."""
-    sensor, alerts, totals = store.sensor(), store.alerts(), store.totals()
+    sensor, alerts = store.sensor(), store.alerts()
     values = [
         ("packets_total", "counter", sensor.get("packets", 0), "Packets that the sensor has seen"),
         ("packets_lost_total", "counter", sensor.get("lost", 0), "Packets lost because the sensor was too slow"),
         ("packets_broken_total", "counter", sensor.get("broken", 0), "Packets that made no sense"),
         ("connections_open", "gauge", sensor.get("open", 0), "Connections that are still going on"),
         ("seen_seconds", "gauge", round(sensor.get("seen", 0)), "When the sensor last gave a sign of life"),
-        ("connections_total", "counter", totals["connections"], "Connections that the model has judged"),
-        ("connections_suspicious_total", "counter", totals["suspicious"], "Connections that it found suspicious"),
-        ("connections_unsure_total", "counter", totals["unsure"], "Connections that it wasn't sure about"),
+        ("connections_total", "counter", sensor.get("connections", 0), "Connections that the model has judged"),
+        ("suspicious_total", "counter", sensor.get("suspicious", 0), "Connections that it found suspicious"),
+        ("unsure_total", "counter", sensor.get("unsure", 0), "Connections that it wasn't sure about"),
     ]
     lines = []
     for name, kind, value, about in values:
