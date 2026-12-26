@@ -108,6 +108,7 @@ def test_one_alert(store, page):
     alert = fill(store)
     text = page.get(f"/alert/{alert.id}").text
     assert ROW["detail"] in text and "T1110" in text and "Do this first" in text and "Calls in a row" in text
+    assert "won't ask you about 10.0.0.9 and port 22 of 10.0.0.1 again" in text
     assert text.count('class="sent"') >= 1 and text.count('class="received"') >= 1, "the packets are drawn"
     assert page.get("/alert/999").status_code == 404
 

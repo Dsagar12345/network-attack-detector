@@ -49,6 +49,7 @@
   <textarea id="note" name="note" rows="2" maxlength="2000">{{ alert.note or "" }}</textarea>
   <button class="main" name="verdict" value="attack">It is an attack</button>
   <button name="verdict" value="harmless">It is harmless</button>
+  <p class="about">If it is harmless, the detector won't ask you about {% if alert.kind == "control" %}calls to {{ alert.target }}, port {{ alert.port }} again{% elif alert.kind == "scan" %}scans by {{ alert.source }} again{% else %}{{ alert.source }} and port {{ alert.port }} of {{ alert.target }} again{% endif %}.</p>
 </form>
 {% endif %}
 {% endblock %}
