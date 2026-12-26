@@ -49,14 +49,21 @@ class Listener:
         text, about = connection.text, talk(connection)
         if text is None:
             return
-        about.bits, about.found = text.bits, text.found
+        about.bits, about.found, about.maybe = text.bits, text.found, text.maybe
+        if (text.client.twisted or text.server.twisted) and not text.told:
+            text.told = True
+            for rule in self.rules.event("reassembly_overlap_different_data", about):
+                yield Finding(rule, connection, connection.last, False, "", None)
         for message in text.messages(over):
-            about.established = not about.udp or all(message.said)
+            if about.udp:
+                about.established = all(message.said)
             for rule in self.rules.check(message, about):
                 trick = "" if message.back else rule.trick(message)  # an answer may have secrets, so it isn't kept
                 yield Finding(rule, connection, connection.last, message.back, message.about, message.exchange, trick)
 
 
 def talk(connection: Connection) -> Talk:
-    c = connection
-    return Talk(c.source, c.source_port, c.target, c.port, c.last, c.protocol == UDP)
+    """A TCP connection doesn't count as established if the server has never accepted it."""
+    c, (client, server) = connection, connection.begins
+    established = client is None or server is not None
+    return Talk(c.source, c.source_port, c.target, c.port, c.last, c.protocol == UDP, established)

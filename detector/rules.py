@@ -13,10 +13,11 @@ from dataclasses import dataclass, field
 
 from ahocorasick_rs import BytesAhoCorasick
 
-from .language import PAYLOAD, SAME, NotSupported, Reader, Rule
+from .language import LONGEST, PAYLOAD, SAME, NotSupported, Reader, Rule
 from .text import Change, Message
 
-BUDGET = 0.5  # seconds for one message. After that it is given up, so that nobody can bring this to a halt
+BUDGET = 0.2  # seconds for one message. After that it is given up, so that nobody can bring this to a halt
+STRIKES = 5  # if a rule was too slow so many times, somebody is using it to do that. Then it is switched off
 MOST = 200_000  # so many counters are kept
 
 
@@ -33,6 +34,7 @@ class Talk:
     established: bool = True
     bits: set[str] = field(default_factory=set)  # the marks that rules have left on this connection
     found: set[tuple[int, bool]] = field(default_factory=set)  # rules that were true for all that a side has said
+    maybe: dict[tuple[int, bool], Rule] = field(default_factory=dict)  # and those whose word was there
 
 
 class Rules:
@@ -44,7 +46,11 @@ class Rules:
         self.files: dict[pathlib.Path, float] = {}
         self.all: dict[int, Rule] = {}
         self.unusable: Counter[str] = Counter()  # why some rules can't be used here
-        self.given_up = 0
+        self.given_up = self.too_slow = 0  # so many messages, and so many rules
+        self.strikes: Counter[int] = Counter()
+        self.paused: list[Rule] = []
+        self.longest = 0  # the longest word that the big search looks for in a payload
+        self.events: dict[str, list[Rule]] = {}
         # Part of a message -> its big searches, and rules without a word for them
         self.searches: dict[str, list[tuple[tuple[Change, ...], BytesAhoCorasick, list[list[Rule]]]]] = {}
         self.wordless: dict[str, list[Rule]] = {}
@@ -88,13 +94,17 @@ class Rules:
     def prepare(self) -> None:
         """Sorts the rules by the fastest way to find out if they could be true."""
         words: dict[tuple[str, tuple[Change, ...]], dict[bytes, list[Rule]]] = {}
-        self.searches, self.wordless, self.lists, self.everywhere = {}, {}, {}, []
+        self.searches, self.wordless, self.lists, self.everywhere, self.events = {}, {}, {}, [], {}
         for rule in self.all.values():
-            if not rule.parts:
+            if rule.event:
+                self.events.setdefault(rule.event, []).append(rule)
+            elif not rule.parts:
                 self._list(rule)
             elif found := rule.word():
                 part, word = found
                 changes = tuple(change for change in part.changes if change not in SAME)
+                if PAYLOAD in part.names:
+                    self.longest = max(self.longest, len(word))
                 for name in part.names:
                     words.setdefault((name, changes), {}).setdefault(word, []).append(rule)
             else:
@@ -132,35 +142,64 @@ class Rules:
         answers = {sid: rule for sid, rule in found.items() if rule.source.exact}
         return self._true(found, Message("", False), talk) + self._true(answers, Message("", True), talk)
 
+    def event(self, name: str, talk: Talk) -> list[Rule]:
+        """The rules about something odd in the connection itself."""
+        return self._true({rule.sid: rule for rule in self.events.get(name, ())}, Message("", False), talk)
+
     def check(self, message: Message, talk: Talk) -> list[Rule]:
         """The rules that are true for this message."""
         found: dict[int, Rule] = {}
         for name in message.parts:
             for changes, search, rules in self.searches.get(name, ()):
                 for piece in message.pieces(name, changes):
-                    for which, _, _ in search.find_matches_as_indexes(piece.low, overlapping=True):
+                    text = piece.low
+                    if message.old and not changes:  # the rest was searched the last time
+                        text = text[max(message.old - self.longest, 0) :]
+                    for which in {which for which, _, _ in search.find_matches_as_indexes(text, overlapping=True)}:
                         for rule in rules[which]:
                             found[rule.sid] = rule
             for rule in self.wordless.get(name, ()):
                 found[rule.sid] = rule
+        if PAYLOAD in message.parts:  # the word was there before, and now there may be the rest
+            found |= {sid: rule for (sid, back), rule in talk.maybe.items() if back == message.back}
+            talk.maybe |= {
+                (sid, message.back): rule for sid, rule in found.items() if (sid, message.back) not in talk.maybe
+            }
         return self._true(found, message, talk) if found else []
 
     def _true(self, found: dict[int, Rule], message: Message, talk: Talk) -> list[Rule]:
         """Checks these rules exactly. Those that leave marks come first, and those that look for them last."""
-        matches, until, whole = list[Rule](), time.monotonic() + BUDGET, PAYLOAD in message.parts
+        matches, whole, work = list[Rule](), PAYLOAD in message.parts, time.thread_time()
+        now = time.monotonic()
+        until = now + BUDGET
         for rule in sorted(found.values(), key=lambda rule: rule.order):
             if whole and (rule.sid, message.back) in talk.found:
                 continue
-            if self.true(rule, message, talk):
+            true = self.true(rule, message, talk)
+            before, now = now, time.monotonic()
+            if now - before > LONGEST and time.thread_time() - work > LONGEST:  # and not only because of other programs
+                self.strike(rule)
+            if true:
                 if whole:
                     talk.found.add((rule.sid, message.back))
                 self.leave_marks(rule, message, talk)
                 if not rule.silent and self.often(rule, message, talk):
                     matches.append(rule)
-            if time.monotonic() > until:
+            if now > until:
                 self.given_up += 1
                 break
         return matches
+
+    def strike(self, rule: Rule) -> None:
+        """This rule took too long. Once can be bad luck, but an attacker could also choose words that do that.
+
+        So after a few times, it has a break until forget() is called, which is once an hour.
+        """
+        self.strikes[rule.sid] += 1
+        if self.strikes[rule.sid] == STRIKES:
+            rule.usable = False
+            self.paused.append(rule)
+            self.too_slow += 1
 
     def true(self, rule: Rule, message: Message, talk: Talk) -> bool:
         try:
@@ -225,6 +264,8 @@ class Rules:
                 self.marks[key(track, name, source, target)] = talk.time + seconds
             elif what == "unset":
                 self.marks.pop(key(track, name, source, target), None)
+        if len(self.marks) > MOST:
+            self.forget(talk.time)
 
     def often(self, rule: Rule, message: Message, talk: Talk) -> bool:
         """Did it happen often enough, or not too often, for an alert?"""
@@ -241,14 +282,20 @@ class Rules:
             self.counts.pop(place, None)
             return True
         self.counts[place] = begin, many
+        if len(self.counts) > MOST:
+            self.forget(talk.time)
         if often.kind == "limit":
             return many <= often.count
         return many == often.count if often.kind == "both" else often.kind == "filter" and many > often.count
 
     def forget(self, now: float) -> None:
-        """Drops what is too old to matter."""
-        self.counts = {place: one for place, one in list(self.counts.items())[-MOST:] if one[0] > now - 86_400}
-        self.marks = {place: until for place, until in list(self.marks.items())[-MOST:] if until > now}
+        """Drops what is too old to matter, or the older half if there is too much."""
+        counts, marks = ([*all.items()][-MOST // 2 :] for all in (self.counts, self.marks))
+        self.counts = {place: one for place, one in counts if one[0] > now - 86_400}
+        self.marks = {place: until for place, until in marks if until > now}
+        for rule in self.paused:
+            rule.usable = True
+        self.paused, self.strikes = [], Counter()
 
     def start_over(self) -> None:
         self.counts, self.marks = {}, {}

@@ -81,6 +81,7 @@ WHERE = {
     "dns": (PAYLOAD, PACKET),
     "ip": (PAYLOAD, PACKET),
 }
+EVENTS = {"reassembly_overlap_different_data"}  # the only one that is noticed here: two versions of the same bytes
 IGNORED = {"gid", "target", "rawbytes", "priority", "tag"}
 HIDDEN = {  # parts of a request that people don't see in its address, and what to call them
     "http.header": "", "http.header.raw": "", "http.user_agent": "User-Agent: ", "http.cookie": "Cookie: ",
@@ -657,6 +658,7 @@ class Rule:
     bits: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)  # marks on this connection
     marks: list[tuple[str, str, str, int]] = field(default_factory=list)  # marks on the two computers
     often: Often | None = None
+    event: str = ""  # something odd in the connection itself, in the words of Suricata
     silent: bool = False  # it only leaves a mark for another rule
     usable: bool = True
     about: dict[str, list[str]] = field(default_factory=dict)  # what its authors say about it
@@ -887,6 +889,8 @@ class Reader:
             rule.back = False  # it is only about the greeting, so every new call counts
         elif name == "app-layer-protocol" and value.removeprefix("!") in SPOKEN:
             rule.spoken.append((value.removeprefix("!"), not value.startswith("!")))
+        elif name == "stream-event" and value in EVENTS:
+            rule.event = value
         elif name == "rev":
             rule.about["rev"] = [value]
         elif name not in IGNORED:

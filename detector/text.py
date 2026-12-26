@@ -14,19 +14,25 @@ import struct
 import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from typing import Any, cast
 
 MOST = 128 * 1024  # so many bytes of one message are read
+ENOUGH = 8 * 1024  # if a longer text grows, it is only searched again when there is enough new in it
 WAITING = 60  # so many packets may wait for one that is missing
+OPEN = 1000  # so many requests may wait for their answers
 DATAGRAMS = 20  # so many UDP packets of one connection are read, unless it is DNS
 SINGLE = 128 * 1024  # up to here, the packets of a TCP connection are also searched one by one
 UNPACKED = 256 * 1024  # a small packed page can hide gigabytes
 
 USUAL = re.compile(rb"(GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT|TRACE|PROPFIND) [/*h\w.\[]")
 LINE = re.compile(rb"[A-Z][A-Z_-]{2,19} [^\r\n]{1,64000}\r?\n")
-METHOD = re.compile(rb"[A-Z][A-Z_-]{2,19} [^\r\n]{1,16000}? HTTP/\d\.\d\r?\n")
+METHOD = re.compile(rb"[A-Z][A-Z_-]{2,19} ")
+VERSION = re.compile(rb" HTTP/\d\.\d\r?\Z")
 CALLS = re.compile(rb"[A-Z]{3,20} (sips?|rtsps?):")  # telephones and cameras talk almost like websites
 STATUS = re.compile(rb"HTTP/\d\.\d \d{3}")
 HEADER_END = re.compile(rb"\r?\n\r?\n")
+BLANK = re.compile(rb"[\r\n]*")
+CHUNK = re.compile(rb"\s*([0-9a-fA-F]{1,8})")
 
 
 Change = Callable[[bytes], bytes]
@@ -57,6 +63,7 @@ class Message:
     raw: bytes | bytearray | None = None  # the bytes that this was made of
     said: tuple[int, int] = (0, 0)  # how many bytes the client and the server have said so far
     first: bool = True  # is it the beginning of what this side says?
+    old: int = 0  # so much at the beginning of the payload was already there the last time
     exchange: "Exchange | None" = None
     ready: dict[tuple[str, tuple[Change, ...]], list[Piece]] = field(default_factory=dict)
 
@@ -85,19 +92,49 @@ class Exchange:
     size: int = 0  # how long the answer was
 
 
+class Start:
+    """What is already known about a message that isn't complete.
+
+    Without this, everything would have to be read again for every new byte. Then somebody who sends one
+    byte after the other, on a few dozen connections, could keep the detector busy forever.
+    """
+
+    __slots__ = ("about", "at", "lines", "need", "parts", "sought", "values", "whole")
+
+    def __init__(self) -> None:
+        self.need = 0  # it isn't worth trying again before there are so many bytes
+        self.sought = 0  # up to here, the headers don't end
+        self.lines: list[bytes] | None = None  # the headers, as soon as they are complete
+        self.parts: dict[str, list[bytes]] = {}
+        self.values: dict[bytes, bytes] = {}
+        self.at = 0  # here the body goes on, or the next piece of a greeting
+        self.whole = bytearray()  # what there is of it, if it comes in pieces
+        self.about = ""
+
+    def move(self, back: int) -> None:
+        self.need, self.sought, self.at = self.need - back, self.sought - back, self.at - back
+
+
 class Side:
     """What one side of a TCP connection says, in the right order and without repetitions."""
 
-    __slots__ = ("begin", "data", "ends", "next", "read", "scanned", "skip", "total", "waiting")
+    __slots__ = (
+        "begin", "data", "ends", "late", "next", "read", "scanned", "single", "skip", "start", "total", "twisted",
+        "waiting",
+    )  # fmt: skip
 
     def __init__(self) -> None:
         self.data = bytearray()  # what hasn't been read yet, or all of it if nobody can read this language
         self.ends = list[tuple[int, int]]()  # where each packet ends, and how much the other side had said by then
         self.next: int | None = None  # the sequence number that comes next
         self.waiting: dict[int, bytes] = {}
+        self.late = 0  # so many bytes are waiting
         self.begin = self.total = 0  # how many bytes came before "data", and how many there were in all
         self.read = self.scanned = 0  # so much of "data" has been taken apart, and was searched as a whole
+        self.single = 0  # and so much was searched packet by packet
         self.skip = 0  # so many of the next bytes don't matter
+        self.start: Start | None = None
+        self.twisted = False  # it has sent two versions of the same bytes
 
     def add(self, number: int, text: bytes, other: int = 0) -> bool:
         """Takes the text of one packet. "number" is TCP's sequence number, and "other" is how much the
@@ -106,25 +143,44 @@ class Side:
             self.next = number
         ahead = (number - self.next) & 0xFFFFFFFF
         if ahead >= 0x80000000:  # it begins with something old
-            text = text[0x100000000 - ahead :]
+            old = 0x100000000 - ahead
+            self._compare(text[:old], old)
+            text = text[old:]
             if not text:
                 return False
         elif ahead:
-            if len(self.waiting) < WAITING:
-                self.waiting.setdefault(number, text)
+            if number not in self.waiting:
+                self.waiting[number] = text
+                self.late += len(text)
+            if len(self.waiting) <= WAITING:
                 return False
-            self.next, text = min(self.waiting.items(), key=lambda one: (one[0] - (self.next or 0)) & 0xFFFFFFFF)
-            del self.waiting[self.next]  # the missing packet won't come any more
+            self.next = min(self.waiting, key=lambda one: (one - (self.next or 0)) & 0xFFFFFFFF)
+            text = self._late(self.next)  # the missing packet won't come any more
         self._take(text, other)
         while self.waiting:
             for later in self.waiting:
                 old = (self.next - later) & 0xFFFFFFFF
                 if old < 0x80000000:
-                    self._take(self.waiting.pop(later)[old:], other)
+                    text = self._late(later)
+                    self._compare(text[:old], old)
+                    self._take(text[old:], other)
                     break
             else:
                 break
         return bool(self.data)
+
+    def _late(self, number: int) -> bytes:
+        text = self.waiting.pop(number)
+        self.late -= len(text)
+        return text
+
+    def _compare(self, again: bytes, ago: int) -> None:
+        """The same bytes twice are normal, but not two versions of them. Then the detector may have read
+        something else than the server. A single byte doesn't count, because some computers send any byte to ask
+        whether the other one is still there."""
+        begin = len(self.data) - ago
+        if len(again) > 1 and begin >= 0 and self.begin + len(self.data) == self.total:
+            self.twisted |= self.data[begin : begin + len(again)] != again
 
     def _take(self, text: bytes, other: int) -> None:
         self.next = ((self.next or 0) + len(text)) & 0xFFFFFFFF
@@ -141,31 +197,45 @@ class Side:
         self.begin += self.read
         self.ends = [(end - self.read, other) for end, other in self.ends if end > self.read]
         del self.data[: self.read]
+        if self.start:
+            self.start.move(self.read)
+        self.single = max(self.single - self.read, 0)
         self.read = self.scanned = 0
 
     def lost(self, begins: Callable[[bytearray, int], object]) -> None:
         """Something is missing or makes no sense. Goes on at the next packet that begins like a message."""
         places = (end for end, _ in self.ends if end > self.read and begins(self.data, end))
-        self.read = next(places, len(self.data))
+        self.read, self.start = next(places, len(self.data)), None
+
+    def begun(self, finished: bool) -> Start | None:
+        """What is known about the next message, or None if it isn't worth looking at it already."""
+        self.start = self.start or Start()
+        return self.start if finished or len(self.data) >= min(self.start.need, MOST) else None
 
 
 class Text:
     """What is known about the words of one connection."""
 
-    __slots__ = ("asked", "bits", "client", "datagrams", "found", "packets", "protocol", "said", "server", "tunnel")
+    __slots__ = (
+        "answers", "asked", "bits", "client", "datagrams", "found", "maybe", "packets", "protocol", "requests", "said",
+        "server", "told", "tunnel",
+    )  # fmt: skip
 
     def __init__(self) -> None:
         self.client, self.server = Side(), Side()
         self.packets: list[tuple[bool, bytes]] = []  # for UDP, where every packet is a message
         self.datagrams, self.said = 0, [0, 0]
         self.protocol, self.tunnel = "", False  # the protocol is empty as long as it isn't clear
-        self.asked: list[tuple[bytes, Exchange]] = []  # the requests that have no answer yet
+        self.requests = self.answers = 0
+        self.asked: dict[int, tuple[bytes, Exchange]] = {}  # the requests that have no answer yet
         self.bits: set[str] = set()  # the marks that rules have left here
         self.found: set[tuple[int, bool]] = set()  # the rules that were true for everything that was said
+        self.maybe: dict[tuple[int, bool], Any] = {}  # and those whose word was there
+        self.told = False  # that there are two versions of the same bytes
 
     def size(self) -> int:
         """How much memory it takes."""
-        return len(self.client.data) + len(self.server.data)
+        return len(self.client.data) + len(self.server.data) + self.client.late + self.server.late
 
     def packet(self, back: bool, data: bytes) -> bool:
         """Takes a UDP packet. Is it worth reading? DNS always is, and other languages only at the beginning."""
@@ -199,9 +269,7 @@ class Text:
         for back, side in ((False, self.client), (True, self.server)):
             taken_apart = self.protocol in ("http", "dns", "tls")
             until = side.read if taken_apart else len(side.data)
-            if until > side.scanned:
-                yield from self._raw(back, side, until)
-                side.scanned = until
+            yield from self._raw(back, side, until, taken_apart or finished)
             enough = not taken_apart and len(side.data) >= MOST
             if enough:
                 side.read = len(side.data)
@@ -213,16 +281,21 @@ class Text:
             self.protocol, self.tunnel = "", False
             yield from self.messages(finished)
 
-    def _raw(self, back: bool, side: Side, until: int) -> Iterator[Message]:
+    def _raw(self, back: bool, side: Side, until: int, complete: bool) -> Iterator[Message]:
         """What was said, without taking it apart: the new packets one by one, and then everything together."""
-        begin = 0
         for end, other in side.ends:
-            if side.scanned <= begin < until and side.begin + begin < SINGLE:
-                said = (other, side.begin + end) if back else (side.begin + end, other)
-                yield Message(self.protocol, back, {"packet": [bytes(side.data[begin:end])]}, said=said)
-            begin = end
-        said = self.client.total, self.server.total
-        yield Message(self.protocol, back, {"payload": [bytes(side.data[:until])]}, said=said, first=not side.begin)
+            if side.single < end and side.single < until:
+                if side.begin + side.single < SINGLE:
+                    said = (other, side.begin + end) if back else (side.begin + end, other)
+                    yield Message(self.protocol, back, {"packet": [bytes(side.data[side.single : end])]}, said=said)
+                side.single = end
+        side.ends = [one for one in side.ends if one[0] > (side.read if complete else side.single)]
+        new = until - side.scanned
+        if new > 0 and (complete or new >= until // 16 or until < ENOUGH or until >= MOST):
+            said, first = (self.client.total, self.server.total), not side.begin
+            text = bytes(side.data[:until])
+            yield Message(self.protocol, back, {"payload": [text]}, said=said, first=first, old=side.scanned)
+            side.scanned = until
 
     def _about(self, message: Message, side: Side) -> Message:
         message.raw, message.said = side.data, (self.client.total, self.server.total)
@@ -231,40 +304,47 @@ class Text:
     def _requests(self, finished: bool) -> Iterator[Message]:
         side = self.client
         while side.read < len(side.data):
-            if self.asked and self.asked[-1][0] == b"CONNECT":
+            if self.asked.get(self.requests - 1, (b"",))[0] == b"CONNECT":
                 return  # first, the proxy has to say yes
-            message, after, missing = web_request(side.data, side.read, finished)
+            if not (start := side.begun(finished)):
+                return
+            message, after, missing = web_request(side.data, side.read, finished, start)
             if message is None:
                 if after == side.read:
                     return  # the rest is still on its way
                 side.read = after
-                side.lost(METHOD.match)
+                side.lost(request_at)
                 continue
-            side.read, side.skip = after, missing
+            side.read, side.skip, side.start = after, missing, None
             message.exchange = Exchange(message.about)
-            self.asked.append((message.parts["http.method"][0], message.exchange))
+            if len(self.asked) < OPEN:
+                self.asked[self.requests] = message.parts["http.method"][0], message.exchange
+            self.requests += 1
             yield self._about(message, side)
 
     def _answers(self, finished: bool) -> Iterator[Message]:
         side = self.server
         while side.read < len(side.data):
-            if self.tunnel:
+            if self.tunnel or not (start := side.begun(finished)):
                 return
-            head_only = bool(self.asked) and self.asked[0][0] in (b"HEAD", b"CONNECT")
-            message, after, missing = web_answer(side.data, side.read, finished, head_only)
+            method, exchange = self.asked.get(self.answers, (b"", None))
+            head_only = method in (b"HEAD", b"CONNECT")
+            message, after, missing = web_answer(side.data, side.read, finished, head_only, start)
             if message is None:
                 if after == side.read:
                     return
                 side.read = after
                 side.lost(STATUS.match)
                 continue
-            side.read, side.skip = after, missing
+            side.read, side.skip, side.start = after, missing, None
             code = message.parts["http.stat_code"][0]
-            if self.asked and code[:1] != b"1":
-                method, message.exchange = self.asked.pop(0)
+            if self.answers < self.requests and code[:1] != b"1":
+                self.asked.pop(self.answers, None)
+                self.answers += 1
                 self.tunnel = method == b"CONNECT" and code[:1] == b"2"
-                message.exchange.answer = message.about
-                message.exchange.size = len(message.parts["http.response_body"][0]) + missing
+                if exchange:
+                    message.exchange, exchange.answer = exchange, message.about
+                    exchange.size = len(message.parts["http.response_body"][0]) + missing
             yield self._about(message, side)
 
     def _questions(self) -> Iterator[Message]:
@@ -280,16 +360,24 @@ class Text:
 
     def _greetings(self, finished: bool) -> Iterator[Message]:
         for back, side in ((False, self.client), (True, self.server)):
-            if side.data:
-                message, side.read = tls(bytes(side.data), back, finished)
+            if side.data and (start := side.begun(finished)):
+                message, side.read = tls(side.data, back, finished, start)
                 if message:
                     yield self._about(message, side)
+
+
+def request_at(data: bytearray, at: int) -> bool:
+    """Does a request to a website begin here? The first line has to end with the version."""
+    if not METHOD.match(data, at):
+        return False
+    end = data.find(b"\n", at, at + 16_000)
+    return end > 0 and VERSION.search(data, max(end - 11, at), end) is not None
 
 
 def recognise(client: Side, server: Side) -> str:
     """Which language is this? The port may lie, so only the first words count."""
     asks, says = client.data, server.data
-    if (STATUS.match(says) or USUAL.match(asks) or METHOD.match(asks)) and not CALLS.match(asks):
+    if (STATUS.match(says) or USUAL.match(asks) or request_at(asks, 0)) and not CALLS.match(asks):
         return "http"
     if asks[:2] == b"\x16\x03" or says[:2] == b"\x16\x03":
         return "tls"
@@ -332,25 +420,25 @@ NAMED = {  # the headers that rules ask for by name
 def headers(lines: list[bytes], back: bool) -> tuple[dict[str, list[bytes]], dict[bytes, bytes]]:
     """The headers of a request or an answer, in the forms in which rules ask for them."""
     values: dict[bytes, bytes] = {}
-    names, order = [], list[tuple[bytes, bytes]]()
+    names, order = [], list[tuple[bytes, list[bytes]]]()
     for line in lines:
         if line[:1] in (b" ", b"\t") and order:  # an old way to go on in the next line
-            order[-1] = order[-1][0], order[-1][1] + b" " + line.strip()
+            order[-1][1].append(line.strip())
             continue
         name, colon, value = line.partition(b":")
         if colon:
-            order.append((name.rstrip(b" \t"), value.strip(b" \t")))
-    together: dict[bytes, list] = {}
-    for name, value in order:  # the same header twice becomes one, with a comma
-        low = name.lower()
+            order.append((name.rstrip(b" \t"), [value.strip(b" \t")]))
+    together: dict[bytes, tuple[bytes, list[bytes]]] = {}
+    for name, pieces in order:  # the same header twice becomes one, with a comma
+        low, value = name.lower(), b" ".join(pieces)
         if low in together:
-            together[low][1] += b", " + value
+            together[low][1].append(value)
         else:
-            together[low] = [name, value]
+            together[low] = name, [value]
             names.append(name)
     normal = []
-    for low, (name, value) in together.items():
-        values[low] = value
+    for low, (name, all_values) in together.items():
+        values[low] = value = b", ".join(all_values)
         if low not in (b"cookie", b"set-cookie"):
             normal.append(name + b": " + value + b"\r\n")
     parts = {
@@ -365,35 +453,37 @@ def headers(lines: list[bytes], back: bool) -> tuple[dict[str, list[bytes]], dic
     return parts, values
 
 
-def body(
-    data: bytearray, at: int, values: dict[bytes, bytes], finished: bool, until_the_end: bool
-) -> tuple[bytes, int, int] | None:
+def body(data: bytearray, start: Start, finished: bool, until_the_end: bool) -> tuple[bytes, int, int] | None:
     """The body of a message, where it ends, and how much is too long to be read. None if it isn't complete yet."""
-    enough = finished or len(data) >= MOST
+    enough, at, values, whole = finished or len(data) >= MOST, start.at, start.values, start.whole
     if values.get(b"transfer-encoding", b"").lower().endswith(b"chunked"):
-        whole = bytearray()
         while at < len(data):
             line = data.find(b"\n", at, at + 200)
-            size = re.match(rb"\s*([0-9a-fA-F]{1,8})", data[at : max(line, at)])
+            size = CHUNK.match(data, at, max(line, at))
             if not size:
                 return (bytes(whole), len(data), 0) if enough or line >= 0 else None
             many = int(size[1], 16)
             if many == 0:
                 end = HEADER_END.search(data, line - 1)
                 return bytes(whole), end.end() if end else len(data), 0
-            whole += data[line + 1 : line + 1 + many]
-            at = line + 1 + many
-            if at > len(data) and enough:
-                return bytes(whole), len(data), at - len(data)
-            at += 2 if data[at : at + 2] == b"\r\n" else 1
+            after = line + 1 + many
+            if after + 2 > len(data) and not enough:
+                start.need = after + 2
+                return None
+            whole += data[line + 1 : after]
+            if after > len(data):
+                return bytes(whole), len(data), after - len(data)
+            at = start.at = after + (2 if data[after : after + 2] == b"\r\n" else 1)
         return (bytes(whole), len(data), 0) if enough else None
     length = values.get(b"content-length", b"").split(b",")[0].strip()
     if length.isdigit() and len(length) < 16:
         after = at + int(length)
         if after > len(data) and not enough:
+            start.need = after
             return None
         return bytes(data[at:after]), min(after, len(data)), max(after - len(data), 0)
     if until_the_end:
+        start.need = MOST
         return (bytes(data[at:]), len(data), 0) if enough else None
     return b"", at, 0
 
@@ -415,27 +505,37 @@ def unpack(text: bytes, how: bytes) -> bytes:
     return text
 
 
-def web_request(data: bytearray, at: int, finished: bool) -> tuple[Message | None, int, int]:
+def head(data: bytearray, at: int, begin: int, enough: bool, start: Start, back: bool) -> bool:
+    """Reads the headers as soon as they are complete. "begin" is where they can end at the earliest."""
+    if start.lines is None:
+        end = HEADER_END.search(data, max(begin, start.sought - 3))
+        if not end and not enough:
+            start.sought = len(data)
+            return False
+        stop, start.at = (end.start(), end.end()) if end else (len(data), len(data))
+        start.lines = bytes(data[at:stop]).replace(b"\r\n", b"\n").split(b"\n")
+        start.parts, start.values = headers(start.lines[1:], back)
+    return True
+
+
+def web_request(
+    data: bytearray, at: int, finished: bool, start: Start | None = None
+) -> tuple[Message | None, int, int]:
     """One request, where the next one begins, and how much before that is too long to be read.
 
     If it isn't complete yet, it begins and ends at the same place.
     """
-    begin, enough = at, finished or len(data) >= MOST
-    while data[at : at + 1] in (b"\r", b"\n"):
-        at += 1
+    begin, enough, start = at, finished or len(data) >= MOST, start or Start()
+    at = cast(re.Match, BLANK.match(data, at)).end()
     first = LINE.match(data, at)
     if not first:
         return None, begin if data.find(b"\n", at) < 0 and not enough else at + 1, 0
-    end = HEADER_END.search(data, first.end() - 2)
-    if not end and not enough:
+    if not head(data, at, first.end() - 2, enough, start, back=False):
         return None, begin, 0
-    stop, after = (end.start(), end.end()) if end else (len(data), len(data))
-    lines = bytes(data[at:stop]).replace(b"\r\n", b"\n").split(b"\n")
-    parts, values = headers(lines[1:], back=False)
-    found = body(data, after, values, finished, until_the_end=False)
+    found = body(data, start, finished, until_the_end=False)
     if found is None:
         return None, begin, 0
-    line = lines[0]
+    parts, values, line = start.parts, start.values, cast(list[bytes], start.lines)[0]
     method, _, rest = line.partition(b" ")
     uri, _, version = rest.rpartition(b" ")
     if not version.startswith(b"HTTP/"):
@@ -475,23 +575,22 @@ def uploads(text: bytes, kind: bytes) -> list[bytes]:
     return files
 
 
-def web_answer(data: bytearray, at: int, finished: bool, head_only: bool) -> tuple[Message | None, int, int]:
-    begin, enough = at, finished or len(data) >= MOST
-    while data[at : at + 1] in (b"\r", b"\n"):
-        at += 1
+def web_answer(
+    data: bytearray, at: int, finished: bool, head_only: bool, start: Start | None = None
+) -> tuple[Message | None, int, int]:
+    begin, enough, start = at, finished or len(data) >= MOST, start or Start()
+    at = cast(re.Match, BLANK.match(data, at)).end()
     if not STATUS.match(data, at):
         return None, begin if len(data) - at < 12 and not enough else at + 1, 0
-    end = HEADER_END.search(data, at)
-    if not end and not enough:
+    if not head(data, at, at, enough, start, back=True):
         return None, begin, 0
-    stop, after = (end.start(), end.end()) if end else (len(data), len(data))
-    lines = bytes(data[at:stop]).replace(b"\r\n", b"\n").split(b"\n")
-    parts, values = headers(lines[1:], back=True)
-    version, _, rest = lines[0].partition(b" ")
+    parts, values, after = start.parts, start.values, start.at
+    line = cast(list[bytes], start.lines)[0]
+    version, _, rest = line.partition(b" ")
     code, _, words = rest.partition(b" ")
     text, missing = b"", 0
     if not (head_only or code[:1] == b"1" or code in (b"204", b"304")):
-        found = body(data, after, values, finished, until_the_end=True)
+        found = body(data, start, finished, until_the_end=True)
         if found is None:
             return None, begin, 0
         text, after, missing = found
@@ -500,8 +599,8 @@ def web_answer(data: bytearray, at: int, finished: bool, head_only: bool) -> tup
         "http.stat_code": [code],
         "http.stat_msg": [words],
         "http.protocol": [version],
-        "http.response_line": [lines[0]],
-        "http.start": [lines[0] + b"\r\n" + parts["http.header.raw"][0]],
+        "http.response_line": [line],
+        "http.start": [line + b"\r\n" + parts["http.header.raw"][0]],
         "http.response_body": [text],
         "file.data": [text],
     }
@@ -598,17 +697,21 @@ def dns(data: bytes, back: bool) -> Message | None:
 GREASE = {value << 8 | value for value in range(0x0A, 0x100, 0x10)}  # made-up values, to keep servers flexible
 
 
-def tls(data: bytes, back: bool, finished: bool) -> tuple[Message | None, int]:
+def tls(data: bytes | bytearray, back: bool, finished: bool, start: Start | None = None) -> tuple[Message | None, int]:
     """The greeting of one side, and how much of it was read. 0 if it isn't complete yet."""
-    at, talk = 0, bytearray()
+    start, complete = start or Start(), finished or len(data) >= MOST
+    at, talk, parts = start.at, start.whole, start.parts
     while data[at : at + 1] == b"\x16" and len(data) >= at + 5:
         size = data[at + 3] << 8 | data[at + 4]
+        if at + 5 + size > len(data) and not complete:
+            start.need = at + 5 + size
+            break
         talk += data[at + 5 : at + 5 + size]
-        at += 5 + size
+        at = start.at = at + 5 + size
+        complete |= size == 0  # that isn't allowed
     # After the greeting, something of another kind follows. Then nothing readable will come any more
-    complete = finished or len(data) >= MOST or (at < len(data) and data[at] != 0x16)
-    parts: dict[str, list[bytes]] = {}
-    about, place = "", 0
+    complete |= at < len(data) and data[at] != 0x16
+    about, place = start.about, start.sought
     while len(talk) >= place + 4:
         kind, size = talk[place], int.from_bytes(talk[place + 1 : place + 4])
         text = bytes(talk[place + 4 : place + 4 + size])
@@ -629,6 +732,7 @@ def tls(data: bytes, back: bool, finished: bool) -> tuple[Message | None, int]:
             break
         place += 4 + size
     if not complete:
+        start.sought, start.about = place, about
         return None, 0
     return Message("tls", back, parts, about) if parts else None, len(data)
 

@@ -7,6 +7,7 @@ same protocol. This runs once for every packet, so it is written for speed.
 import struct
 from array import array
 from collections import Counter, OrderedDict, defaultdict, deque
+from typing import cast
 
 from .text import MOST, Text
 
@@ -30,7 +31,10 @@ _ipv4 = struct.Struct(">BxHxxHxB2x4s4s").unpack_from
 _ipv6 = struct.Struct(">4xHBx16s16s").unpack_from
 _tcp = struct.Struct(">HH8xBB").unpack_from
 _udp = struct.Struct(">HH4x").unpack_from
-_number = struct.Struct(">4xI").unpack_from  # TCP's sequence number
+_numbers = struct.Struct(">4xII").unpack_from  # TCP counts the bytes that were sent, and those that have arrived
+AHEAD = 1 << 24  # so many bytes may have arrived that the detector hasn't seen
+MORE = 0x2000  # there are more pieces of this packet
+PUZZLES, PIECES = 1000, 100  # so many packets may arrive in so many pieces
 
 
 class Connection:
@@ -186,11 +190,12 @@ class Meter:
         self.listens, self.urgent = listens, False
         self.begun, self.news = list[Connection](), dict[int, Connection]()
         self.held = self.unheard = 0  # so many bytes are kept to be read, and so many connections were too much
+        self.puzzles: dict[tuple[bytes, bytes, int, bytes], dict[int, tuple[bytes, bool]]] = {}
         self.table: dict[tuple[bytes, bytes, int, int, int], Connection] = {}
         self.done: list[Connection] = []
         self.surroundings = Surroundings()
         self.now = self.next_sweep = 0.0
-        self.packets = self.bytes = self.copies = self.other = self.broken = 0
+        self.packets = self.bytes = self.copies = self.other = self.broken = self.forged = 0
 
     def start_over(self) -> None:
         """The next packets are from an earlier time, so what happened until now has nothing to do with them."""
@@ -216,9 +221,11 @@ class Meter:
                 end = at + (total or length - at)  # a card that cuts big packets itself leaves 0
                 if fragment & 0x1FFF:
                     self.other += 1  # a later piece of a packet has no ports
+                    if self.listens:
+                        self.piece((source, target, protocol, frame[at + 4 : at + 6]), fragment, frame[start:end])
                     return
             elif kind == IPV6:
-                total, protocol, source, target = _ipv6(frame, at)
+                fragment, (total, protocol, source, target) = 0, _ipv6(frame, at)
                 start, end = at + 40, at + 40 + total
                 while protocol in (0, 43, 60):  # extra headers
                     protocol, start = frame[start], start + 8 + frame[start + 1] * 8
@@ -242,6 +249,8 @@ class Meter:
             return
         if size < 0:
             self.broken += 1
+            if self.listens and fragment & MORE and kind == IPV4:  # not even TCP's header fits into the first piece
+                self.piece((source, target, protocol, frame[at + 4 : at + 6]), fragment, frame[start:end])
             return
 
         table = self.table
@@ -254,6 +263,9 @@ class Meter:
         if connection is not None:
             if mark == connection.mark and time - connection.marked < COPY:
                 self.copies += 1
+                if self.listens and protocol == TCP and size:  # the same headers, but are these the same words?
+                    number, arrived = _numbers(frame, start)
+                    self.listen(connection, flags, number, arrived, frame[end - size : end])
                 return
             if flags & 18 == SYN and connection.over & 4:  # the same ports again, for a new connection
                 self.end(connection)
@@ -279,7 +291,14 @@ class Meter:
                 self.begun.append(connection)
 
         if self.listens and (size > 0 or flags & SYN):
-            self.listen(connection, flags, _number(frame, start)[0], frame[end - size : end])
+            if fragment & MORE:
+                ends = (
+                    (connection.target, connection.source) if flags & BACK else (connection.source, connection.target)
+                )
+                self.piece((*ends, protocol, frame[at + 4 : at + 6]), fragment, frame[start:end])
+            else:
+                number, arrived = _numbers(frame, start) if protocol == TCP else (0, 0)
+                self.listen(connection, flags, number, arrived, frame[end - size : end])
         times, sizes, all_flags = connection.times, connection.sizes, connection.flags
         while size > full:  # some cards hand over several packets as one
             times.append(time)
@@ -295,29 +314,87 @@ class Meter:
             if connection.over == 3:
                 connection.over = 7
 
-    def listen(self, connection: Connection, flags: int, number: int, words: bytes) -> None:
+    def listen(self, connection: Connection, flags: int, number: int, arrived: int, words: bytes) -> None:
         """Keeps the words of one packet."""
-        back = bool(flags & BACK)
+        back, begins = bool(flags & BACK), connection.begins
         if connection.protocol == TCP and flags & SYN:
-            connection.begins[back], number = (number + 1) & 0xFFFFFFFF, number + 1
-        text = connection.text
+            begins[back], number = (number + 1) & 0xFFFFFFFF, number + 1
         if not words or connection.protocol not in (TCP, UDP):
             return
+        text = connection.text
         if text is None:
-            if self.held > MOST_TEXT:
-                self.unheard += 1
-                return
             text = connection.text = Text()
-            text.client.next, text.server.next = connection.begins
+            text.client.next, text.server.next = begins
         if connection.protocol == UDP:
             new, size = text.packet(back, words), 0
         else:
             side, other = (text.server, text.client) if back else (text.client, text.server)
+            begin = begins[not back]
+            if flags & ACK and begin is not None and other.next is not None:
+                # It has to know what the other side has sent. Whoever only pretends to be this address doesn't,
+                # and the other side throws the packet away. So the detector does too.
+                if (arrived - begin) & 0xFFFFFFFF > ((other.next - begin) & 0xFFFFFFFF) + AHEAD:
+                    self.forged += 1
+                    return
             new, size = side.add(number, words, other.total), len(side.data)
+        self.held += len(words)
+        if self.held > MOST_TEXT:
+            self.make_room()
         if new:
-            self.held += len(words)
             self.news[id(connection)] = connection
             self.urgent |= size >= MOST  # no more will be kept until somebody has read this
+
+    def piece(self, key: tuple[bytes, bytes, int, bytes], fragment: int, data: bytes) -> None:
+        """A packet can arrive in pieces, and somebody may do that on purpose to hide what is in it.
+
+        The numbers for the model only know the first piece, but the rules get to read all of them.
+        """
+        if key not in self.puzzles and len(self.puzzles) >= PUZZLES:
+            del self.puzzles[next(iter(self.puzzles))]  # the oldest one
+        pieces = self.puzzles.setdefault(key, {})
+        pieces.setdefault((fragment & 0x1FFF) * 8, (data, bool(fragment & MORE)))
+        whole = bytearray()
+        for place, (part, more) in sorted(pieces.items()):
+            if place > len(whole):
+                break  # there is still a gap
+            whole += part[len(whole) - place :]
+            if not more:
+                del self.puzzles[key]
+                return self.puzzle(key, bytes(whole))
+        if len(pieces) >= PIECES:
+            del self.puzzles[key]
+        return None
+
+    def puzzle(self, key: tuple[bytes, bytes, int, bytes], whole: bytes) -> None:
+        source, target, protocol, _ = key
+        try:
+            if protocol == TCP:
+                source_port, port, offset, flags = _tcp(whole, 0)
+                (number, arrived), words, flags = _numbers(whole, 0), whole[(offset >> 4) * 4 :], flags & 63
+            else:
+                (source_port, port), words, number, arrived, flags = _udp(whole, 0), whole[8:], 0, 0, 0
+        except struct.error:
+            return
+        connection = self.table.get((source, target, source_port, port, protocol))
+        if connection is None:
+            connection, flags = self.table.get((target, source, port, source_port, protocol)), flags | BACK
+        if connection:
+            self.listen(connection, flags, number, arrived, words)
+
+    def make_room(self) -> None:
+        """There is too much that waits for the rest. Forgets the longest texts, until half of the room is free.
+
+        Somebody may open thousands of connections and never finish a sentence, so that there is no room for
+        what he does after that. His texts are the longest ones.
+        """
+        waiting = sorted((c for c in self.table.values() if c.text), key=lambda c: cast(Text, c.text).size())
+        self.held = sum(cast(Text, c.text).size() for c in waiting)
+        while waiting and self.held > MOST_TEXT // 2:
+            connection = waiting.pop()
+            self.held -= cast(Text, connection.text).size()
+            connection.text, connection.begins = None, [None, None]
+            self.news.pop(id(connection), None)
+            self.unheard += 1
 
     def heard(self) -> tuple[list[Connection], list[tuple[Connection, bool]]]:
         """The new connections, and those with something new to read. The second value says whether it is over."""
