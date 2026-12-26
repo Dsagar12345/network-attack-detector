@@ -8,11 +8,14 @@ import struct
 from array import array
 from collections import Counter, OrderedDict, defaultdict, deque
 
+from .text import MOST, Text
+
 IDLE = 30  # after this many seconds without a packet, a connection is over
 LONGEST = 60  # a longer one is cut here, so that a slow attack is noticed before it ends
 LINGER = 1  # a few late packets may follow the goodbye
 MOST_PACKETS = 20_000  # these two protect the detector's memory during a flood
 MOST_CONNECTIONS = 200_000
+MOST_TEXT = 500_000_000  # and this too: so many bytes may wait to be read
 WINDOW = 60  # "around a connection" means: in the last 60 seconds
 PAUSE = 600  # calls to the same service belong together until there is a pause of ten minutes
 COPY = 0.001  # the same packet again within a millisecond is a copy, made by the switch
@@ -27,11 +30,13 @@ _ipv4 = struct.Struct(">BxHxxHxB2x4s4s").unpack_from
 _ipv6 = struct.Struct(">4xHBx16s16s").unpack_from
 _tcp = struct.Struct(">HH8xBB").unpack_from
 _udp = struct.Struct(">HH4x").unpack_from
+_number = struct.Struct(">4xI").unpack_from  # TCP's sequence number
 
 
 class Connection:
     __slots__ = (
         "around",
+        "begins",
         "flags",
         "last",
         "mark",
@@ -43,6 +48,7 @@ class Connection:
         "source",
         "source_port",
         "target",
+        "text",
         "times",
     )
 
@@ -52,6 +58,8 @@ class Connection:
         self.times, self.sizes, self.flags = array("d"), array("H"), array("H")  # one entry per packet
         self.last, self.over, self.mark, self.marked = time, 0, b"", 0.0
         self.around: tuple[float, ...] = ()
+        self.text: Text | None = None  # what was said, if somebody listens
+        self.begins: list[int | None] = [None, None]  # the first sequence number of the client and of the server
 
 
 class Habit:
@@ -168,14 +176,26 @@ class Surroundings:
 
 
 class Meter:
-    """Put packets in with add(), and take the finished connections out with finished()."""
+    """Put packets in with add(), and take the finished connections out with finished().
 
-    def __init__(self) -> None:
+    If "listens" is true, it also puts together what was said. Then heard() has all connections with
+    something new to read, and "urgent" says that there is so much that it shouldn't wait.
+    """
+
+    def __init__(self, listens: bool = False) -> None:
+        self.listens, self.urgent = listens, False
+        self.begun, self.news = list[Connection](), dict[int, Connection]()
+        self.held = self.unheard = 0  # so many bytes are kept to be read, and so many connections were too much
         self.table: dict[tuple[bytes, bytes, int, int, int], Connection] = {}
         self.done: list[Connection] = []
         self.surroundings = Surroundings()
         self.now = self.next_sweep = 0.0
         self.packets = self.bytes = self.copies = self.other = self.broken = 0
+
+    def start_over(self) -> None:
+        """The next packets are from an earlier time, so what happened until now has nothing to do with them."""
+        self.now = self.next_sweep = 0.0
+        self.surroundings = Surroundings()
 
     def add(self, time: float, frame: bytes, length: int) -> None:
         if time > self.now:
@@ -255,7 +275,11 @@ class Meter:
             connection = Connection(source, target, source_port, port, protocol, time)
             table[source, target, source_port, port, protocol] = connection
             self.surroundings.start(self.now, source, (target, port, protocol))
+            if self.listens:
+                self.begun.append(connection)
 
+        if self.listens and (size > 0 or flags & SYN):
+            self.listen(connection, flags, _number(frame, start)[0], frame[end - size : end])
         times, sizes, all_flags = connection.times, connection.sizes, connection.flags
         while size > full:  # some cards hand over several packets as one
             times.append(time)
@@ -271,17 +295,51 @@ class Meter:
             if connection.over == 3:
                 connection.over = 7
 
+    def listen(self, connection: Connection, flags: int, number: int, words: bytes) -> None:
+        """Keeps the words of one packet."""
+        back = bool(flags & BACK)
+        if connection.protocol == TCP and flags & SYN:
+            connection.begins[back], number = (number + 1) & 0xFFFFFFFF, number + 1
+        text = connection.text
+        if not words or connection.protocol not in (TCP, UDP):
+            return
+        if text is None:
+            if self.held > MOST_TEXT:
+                self.unheard += 1
+                return
+            text = connection.text = Text()
+            text.client.next, text.server.next = connection.begins
+        if connection.protocol == UDP:
+            new, size = text.packet(back, words), 0
+        else:
+            side, other = (text.server, text.client) if back else (text.client, text.server)
+            new, size = side.add(number, words, other.total), len(side.data)
+        if new:
+            self.held += len(words)
+            self.news[id(connection)] = connection
+            self.urgent |= size >= MOST  # no more will be kept until somebody has read this
+
+    def heard(self) -> tuple[list[Connection], list[tuple[Connection, bool]]]:
+        """The new connections, and those with something new to read. The second value says whether it is over."""
+        begun, news, self.begun, self.news, self.urgent = self.begun, self.news, [], {}, False
+        keys = ((c, (c.source, c.target, c.source_port, c.port, c.protocol)) for c in news.values())
+        return begun, [(connection, self.table.get(key) is not connection) for connection, key in keys]
+
     def cut(self, old: Connection, time: float) -> Connection:
         """Hands out what there is of a long connection, and goes on with an empty one."""
         self.hand_out(old)
         new = Connection(old.source, old.target, old.source_port, old.port, old.protocol, time)
-        new.over = old.over
+        new.over, new.text, new.begins, old.text = old.over, old.text, old.begins, None
+        if self.news.pop(id(old), None):
+            self.news[id(new)] = new
         self.table[old.source, old.target, old.source_port, old.port, old.protocol] = new
         return new
 
     def end(self, connection: Connection) -> None:
         c = connection
         del self.table[c.source, c.target, c.source_port, c.port, c.protocol]
+        if c.text:
+            self.news[id(c)] = c  # the last words may still be waiting to be read
         self.hand_out(connection)
         sent = received = 0
         for size, flags in zip(connection.sizes[:30], connection.flags[:30], strict=True):  # enough to compare
@@ -304,6 +362,8 @@ class Meter:
         self.surroundings.forget(now)
         for connection in [c for c in self.table.values() if now - c.last > (LINGER if c.over & 4 else IDLE)]:
             self.end(connection)
+        if self.listens and int(now) % 5 == 0:
+            self.held = sum(c.text.size() for c in self.table.values() if c.text)
 
     def finished(self, everything: bool = False) -> list[Connection]:
         """The connections that are over by now. At the end of a recording, take everything."""

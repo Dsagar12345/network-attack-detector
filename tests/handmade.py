@@ -18,14 +18,20 @@ def frame(
     size=0,
     protocol=6,
     number=0,
+    got=0,
     vlan=False,
     fragment=0,
+    data=b"",
 ):
-    """One Ethernet frame. The payload is only zeros, because the detector never looks at it."""
+    """One Ethernet frame. The payload is only zeros, unless there is "data" to say.
+
+    "number" counts the bytes that this side has sent, and "got" those that it got from the other one.
+    """
+    data = data or bytes(size)
     if protocol == 6:
-        body = struct.pack(">HHIIBBHHH", source_port, port, number, 0, 5 << 4, flags, 1024, 0, 0) + bytes(size)
+        body = struct.pack(">HHIIBBHHH", source_port, port, number, got, 5 << 4, flags, 64000, 0, 0) + data
     elif protocol == 17:
-        body = struct.pack(">HHHH", source_port, port, 8 + size, 0) + bytes(size)
+        body = struct.pack(">HHHH", source_port, port, 8 + len(data), 0) + data
     else:
         body = bytes(8 + size)
     kind = b"\x81\x00\x00\x07" if vlan else b""
@@ -80,6 +86,36 @@ class Talk:
         return self.source().source(ACK | FIN).target(ACK | FIN).source()
 
 
+def speak(words, begin=1000.0, size=1400, **about):
+    """The packets of a conversation. "words" are pairs: does the server say it, and what?"""
+    about = {"source": CLIENT, "target": SERVER, "source_port": 50000, "port": 80} | about
+    other = {
+        "source": about["target"], "target": about["source"], "source_port": about["port"], "port": about["source_port"]
+    }  # fmt: skip
+    time, numbers, packets = begin, [1000, 5000], []
+
+    def say(back, flags, data=b""):
+        nonlocal time
+        time += 0.001
+        got = numbers[not back] if flags & ACK else 0
+        packets.append(
+            (time, frame(flags=flags, number=numbers[back], got=got, data=data, **(other if back else about)))
+        )
+        numbers[back] += len(data) + (1 if flags & (SYN | FIN) else 0)
+
+    say(False, SYN)
+    say(True, SYN | ACK)
+    say(False, ACK)
+    for back, data in words:
+        for i in range(0, len(data), size):
+            say(back, ACK | PSH, data[i : i + size])
+            say(not back, ACK)
+    say(False, FIN | ACK)
+    say(True, FIN | ACK)
+    say(False, ACK)
+    return packets
+
+
 def connections(packets, everything=True):
     """What the meter makes of these packets."""
     meter = Meter()
@@ -126,4 +162,5 @@ __all__ = [
     "frame",
     "pcap",
     "pcapng",
+    "speak",
 ]
