@@ -15,7 +15,7 @@
 <table class="connections findings">
   <thead><tr><th scope="col">Time</th><th scope="col">What it is</th><th scope="col">What was asked</th><th scope="col">What the server said</th></tr></thead>
   <tbody>
-  {% for one in alert.findings[:40] %}
+  {% for one in findings %}
   <tr{% if one.worked %} class="worked"{% endif %}>
     <td>{{ clock(one.time, True) }}</td>
     <td>{% if one.worked %}<strong class="now">{{ one.title }}</strong>{% else %}{{ one.title }}{% endif %}<small>
@@ -29,7 +29,7 @@
   </tbody>
 </table>
 </div>
-{% if alert.findings | length > 40 %}<p class="about">The first 40.</p>{% endif %}
+{% if alert.findings | length > findings | length %}<p class="about">Only {{ findings | length }} are shown here{% if findings | selectattr("worked") | list %}, and first of all the attack that worked{% endif %}.</p>{% endif %}
 {% else %}
 <h2>What it looks like</h2>
 <p>Every row is a connection, and every bar a packet. Orange went from the caller to the server, and green came back. The bigger the packet, the taller the bar. Pale ones carry no data.</p>

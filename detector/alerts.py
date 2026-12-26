@@ -129,6 +129,7 @@ class Alert:
     saved: int = 0
     told: int = 0  # how urgent it was when somebody was told about it
     counted: bool = False  # as a new alert. If it gets worse, somebody is told again, but it is the same one
+    tally: Any = None  # known.py counts here what the rules have found
 
     KEEP: ClassVar[int] = 200
 
@@ -144,7 +145,7 @@ class Alert:
         for table, value in tables:
             if value in table or len(table) < 70_000:  # a flood can come from millions of made-up addresses
                 table[value] += 1
-        if len(self.items) < self.KEEP:
+        if item is not None and len(self.items) < self.KEEP:
             self.items.append(item)
 
     def usual(self) -> tuple[str, str, int]:
@@ -249,7 +250,7 @@ class Alerts:
         del self.waiting[key]
         return alert
 
-    def know(self, time: float, kind: str, source: str, target: str, port: int, item: Any, more: bool = True) -> Alert:
+    def know(self, time: float, kind: str, source: str, target: str, port: int, more: bool = True) -> Alert:
         """The same for what a rule has found. The rules know what they are looking for, so once is enough.
 
         Whole networks of infected computers look for the same weakness, and somebody could also make up
@@ -269,7 +270,7 @@ class Alerts:
         if not alert or time - alert.last > self.quiet:
             alert, more = Alert(kind, time, time), True
             self.active[key] = alert
-        alert.add(time, source, target, port, item, silent=False, sent=1, more=more)
+        alert.add(time, source, target, port, None, silent=False, sent=1, more=more)
         return alert
 
     @staticmethod

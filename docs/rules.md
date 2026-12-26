@@ -99,11 +99,12 @@ A detector reads what attackers send, so it is a target itself. In 1998, [Ptacek
 | Send two versions of the same words, one for the detector and one for the server | It reads both |
 | Write somebody else's address on the packets, so that an innocent computer is blamed | It ignores them, because whoever does that can't know what the server has answered |
 | Make up thousands of attackers, so that nobody finds the real one | The first ten get their own alerts, and the others share one. If an attack works, that alert becomes urgent |
+| Hide the one attack that works behind hundreds that don't | It counts all of them, and always keeps, names and shows the one that worked |
 | Open many connections and send only a few bytes a second | It reads every byte only once |
 | Begin thousands of long messages and never end them | It forgets the longest ones, so short ones are still read |
 | Find words that take one of the rules very long | After five times, this rule gets a break of an hour |
 
-The last four were real problems at first. 20 connections that sent a few bytes a second kept the detector busy for seven seconds. And 2 MB of garbage in tiny packets blinded it for nine seconds. [These tests](../tests/test_hiding.py) repeat all of it after every change. I also damaged 11 million packets at random, and none of them made it stop.
+The last five were real problems at first. An alert kept 200 attacks, so if number 250 worked, it still said that the server had refused all of them. 20 connections that sent a few bytes a second kept the detector busy for seven seconds. And 2 MB of garbage in tiny packets blinded it for nine seconds. [These tests](../tests/test_hiding.py) repeat all of it after every change. I also damaged 11 million packets at random, and none of them made it stop.
 
 It can still be blinded by somebody who sends more than it can read. The page says so, because it shows how many packets were lost.
 

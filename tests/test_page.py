@@ -138,6 +138,15 @@ def test_same_alert_again(store):
     assert [a["connections"] for a in store.alerts()] == [9999] and len(store.alert(alert.id)["evidence"]) == 2
 
 
+def test_an_urgent_alert_cannot_hide_behind_newer_ones(store, page):
+    fill(store, urgent=3, raised=1.8e9, detail="This one matters.")
+    for i in range(520):
+        alert = Alert("scan", 0, 0)
+        store.save([(alert, ROW | {"thing": str(i), "urgent": 1, "raised": 1.8e9 + i, "detail": "noise"}, [])], [], {})
+    assert store.alerts()[0]["detail"] == "This one matters."
+    assert "One of them shouldn't wait" in page.get("/").text
+
+
 def test_decide(store, page):
     alert = fill(store)
     answer = page.post(f"/alert/{alert.id}", data={"verdict": "harmless", "note": "<script>alert(1)</script>"})

@@ -236,6 +236,34 @@ def open_page(store, path):
     return TestClient(make_app(store.path), base_url="http://localhost:8090").get(path).text
 
 
+@pytest.mark.parametrize(
+    ("answer", "urgent", "end"),
+    [
+        (page(PASSWORDS), 3, "CVE-2021-41773 worked."),
+        (page(b"hello"), 2, "It is not clear whether one of them worked."),
+        (NOT_FOUND, 1, "The server refused all of them."),
+    ],
+)
+def test_the_one_that_matters_cannot_hide_behind_hundreds_that_fail(watch, answer, urgent, end):
+    unusual = b"/cgi-bin/", b"chunked"  # the second is about answers that nobody can assign to a request
+    others = [attack for attack in ATTACKS.values() if not any(word in attack for word in unusual)]
+    said = [[(False, attack), (True, NOT_FOUND)] for attack in others[:300]]
+    said.insert(250, [(False, APACHE), (True, answer)])
+    packets = [packet for i, words in enumerate(said) for packet in speak(words, 1.8e9 + i, source_port=20000 + i)]
+    store, _ = watch(packets)
+    (alert,) = [alert for alert in store.alerts() if alert["kind"] == "exploit"]
+    assert alert["urgent"] == urgent and alert["detail"].endswith(end)
+    assert f"attacked port 80 (web) of 10.0.0.80 {len(said)} times in" in alert["detail"]
+    kept = store.alert(alert["id"])["findings"]
+    assert 200 <= len(kept) <= 400, "a flood must not fill the disk"
+    text = open_page(store, f"/alert/{alert['id']}")
+    assert "Only 40 are shown here" in text
+    assert ("The attack worked: the answer has the file with all users" in text) == (urgent == 3)
+    if urgent == 3:
+        first = text.split("<tbody>")[1].split("</tr>")[0]
+        assert "CVE-2021-41773" in first, "a person has to see this one first"
+
+
 def test_the_page_of_an_attack_that_worked(watch):
     store, _ = watch(speak([(False, APACHE), (True, page(PASSWORDS))]))
     text = open_page(store, "/alert/1")

@@ -8,6 +8,7 @@ the most important question answered first: did it work?
 
 import re
 from collections import Counter
+from dataclasses import dataclass, field
 from typing import Any
 
 from .alerts import KINDS, SERVICES, Alert, address, duration
@@ -46,6 +47,7 @@ WEAK = {
     "DROP", "COMPROMISED", "DNS", "JA3", "ADWARE_PUP", "USER_AGENTS", "REMOTE_ACCESS", "INAPPROPRIATE", "SCAN", "ICMP",
 }  # fmt: skip
 WORKED = {"successful-admin", "successful-user"}
+RECENT = 100  # so many requests are remembered for each alert, in case one of them turns out to have worked
 REFUSED = re.compile(r"30[1278]|40[013456]|41[0457]|421|501|505")  # the server says no, or that there is no such page
 
 
@@ -87,23 +89,61 @@ def technique(rule: Rule) -> str:
     return rule.about.get("mitre_technique_id", [""])[0].replace("_", ".")
 
 
+@dataclass(slots=True)
+class Tally:
+    """Counts everything that the rules have found for one alert, because an alert keeps only some of it.
+
+    Otherwise, somebody could hide the one attack that works behind hundreds that don't.
+    """
+
+    level: int = 0  # 3 if an attack worked, 2 if that isn't clear, 1 if the server refused all of them
+    requests: int = 0
+    weaknesses: Counter[str] = field(default_factory=Counter)
+    titles: Counter[str] = field(default_factory=Counter)
+    recent: dict[int, list[Finding]] = field(default_factory=dict)  # what was found for each of the last requests
+
+    def add(self, finding: Finding, alert: Alert) -> None:
+        self.weaknesses.update(cves(finding.rule))
+        self.titles[title(finding.rule)] += 1
+        request = id(finding.exchange or finding.connection)
+        if request not in self.recent:
+            self.requests += 1
+            if len(self.recent) >= RECENT:
+                del self.recent[next(iter(self.recent))]
+        same = self.recent.setdefault(request, [])
+        same.append(finding)
+        level = self.level_of(finding)
+        if level == 3 or level > self.level:  # this has to be kept, together with the attack that it belongs to
+            kept = {id(one) for one in alert.items}
+            more = [one for one in same if id(one) not in kept]
+            alert.items += more[: 2 * alert.KEEP - len(alert.items)]
+        elif len(alert.items) < alert.KEEP:
+            alert.items.append(finding)
+        self.level = max(self.level, level)
+
+    @staticmethod
+    def level_of(finding: Finding) -> int:
+        if finding.rule.kind in WORKED:
+            return 3
+        if not finding.exchange:
+            return 0  # nobody can say what the server made of it
+        return 1 if REFUSED.match(finding.exchange.answer) else 2
+
+
+def add(finding: Finding, alert: Alert) -> None:
+    if alert.tally is None:
+        alert.tally = Tally()
+    alert.tally.add(finding, alert)
+
+
 def urgent(alert: Alert) -> int:
     """How soon should somebody look at it? 3 is now, and 1 is when there is time."""
-    if alert.kind != "exploit":
-        return KINDS[alert.kind].urgent
-    if any(finding.rule.kind in WORKED for finding in alert.items):
-        return 3
-    answers = [finding.exchange.answer for finding in alert.items if finding.exchange]
-    return 1 if answers and all(REFUSED.match(answer) for answer in answers) else 2
+    return (alert.tally.level or 2) if alert.kind == "exploit" else KINDS[alert.kind].urgent
 
 
 def names(alert: Alert) -> list[str]:
     """The weaknesses, or what the rules call it. The most frequent one comes first."""
-    weaknesses, titles = Counter[str](), Counter[str]()
-    for finding in alert.items:
-        weaknesses.update(cves(finding.rule))
-        titles[title(finding.rule)] += 1
-    found = weaknesses if weaknesses and alert.kind == "exploit" else titles
+    found = alert.tally.weaknesses if alert.tally.weaknesses and alert.kind == "exploit" else alert.tally.titles
     return [name for name, _ in found.most_common()]
 
 
@@ -130,15 +170,14 @@ def detail(alert: Alert) -> str:
     service = f"port {port}" + (f" ({SERVICES[port]})" if port in SERVICES else "")
     took, what = duration(alert.last - alert.first), some(names(alert))
     if alert.kind == "exploit":
-        requests = {id(finding.exchange or finding.connection) for finding in alert.items}
-        once, level = len(requests) == 1, urgent(alert)
+        once, level = alert.tally.requests == 1, urgent(alert)
         if level == 3:
             end = "It worked." if once else success(alert, port)
         elif level == 1:
             end = "The server refused it." if once else "The server refused all of them."
         else:
             end = f"It is not clear whether {'it' if once else 'one of them'} worked."
-        times = "" if once else f" {len(requests)} times in {took}"
+        times = "" if once else f" {alert.tally.requests:,} times in {took}"
         who = source if len(alert.sources) == 1 else f"{len(alert.sources):,} addresses"
         return f"{who} attacked {service} of {target}{times}: {what}. {end}"
     whom = f"{target}, {service}" if len(alert.targets) == 1 else f"{len(alert.targets):,} addresses, such as {target}"

@@ -29,6 +29,7 @@ from .store import Store
 WEB = pathlib.Path(__file__).parent / "web"
 ORDINARY = json.loads((WEB / "ordinary.json").read_text(encoding="utf-8"))  # harmless connections, to compare with
 SILENT = 30  # seconds without a sign of life from the sensor
+SHOWN = 40  # so many findings on the page of an alert
 ONLY_FROM_HERE = "; ".join(
     [
         "default-src 'none'",
@@ -108,6 +109,16 @@ def names(alert: dict[str, Any], findings: list[dict[str, Any]]) -> list[str]:
     return sorted(found, key=lambda name: (name not in alert["detail"], alert["detail"].find(name)))
 
 
+def important(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the page has room for. If that isn't all, the attacks that worked come first."""
+
+    def request(one: dict[str, Any]) -> tuple:
+        return tuple(one[part] for part in ("source", "source_port", "target", "port", "asked"))
+
+    worked = {request(one) for one in findings if one["worked"]}
+    return findings if len(findings) <= SHOWN else sorted(findings, key=lambda one: request(one) not in worked)[:SHOWN]
+
+
 def overview(store: Store, **look: Any) -> str:
     alerts = store.alerts()
     for alert in alerts[:50]:
@@ -125,7 +136,8 @@ def one_alert(store: Store, number: int, **look: Any) -> str | None:
         return None
     page, ordinary, kind = TEMPLATES.get_template("alert.html"), ORDINARY.get(str(alert["port"])), KINDS[alert["kind"]]
     techniques = [kind.technique, *sorted({one["technique"] for one in alert["findings"]} - {"", kind.technique})]
-    return page.render(alert=alert, kind=kind, techniques=techniques, ordinary=ordinary, **state(store), **look)
+    shown = {"alert": alert, "findings": important(alert["findings"])}
+    return page.render(**shown, kind=kind, techniques=techniques, ordinary=ordinary, **state(store), **look)
 
 
 def export(store: Store, to: pathlib.Path) -> None:

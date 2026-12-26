@@ -100,7 +100,8 @@ class Detector:
                 continue
             more = finding.connection is not self.latest
             self.latest = finding.connection
-            alert = self.alerts.know(finding.time, kind, source, target, c.port, finding, more)
+            alert = self.alerts.know(finding.time, kind, source, target, c.port, more)
+            known.add(finding, alert)
             if alert.raised is None:
                 alert.raised = now
             self.changed[id(alert)] = alert

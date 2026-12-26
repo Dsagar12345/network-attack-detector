@@ -105,6 +105,9 @@ SET sent = CASE WHEN :urgent > urgent THEN NULL ELSE sent END,  -- if it got wor
 WHERE id = :id
 """
 
+# What a person should look at now comes first, or somebody could hide it behind hundreds of new alerts.
+NEWEST = "SELECT * FROM alerts ORDER BY verdict IS NULL AND urgent = 3 DESC, raised DESC, id DESC LIMIT 500"
+
 UNSENT = "SELECT * FROM alerts WHERE sent IS NULL AND raised < ? AND verdict IS NOT 'harmless' ORDER BY raised"
 
 EVIDENCE = "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -218,7 +221,7 @@ class Store:
 
     def alerts(self) -> list[dict[str, Any]]:
         with self.open() as database:
-            rows = database.execute("SELECT * FROM alerts ORDER BY raised DESC, id DESC LIMIT 500")
+            rows = database.execute(NEWEST)
             return [self._alert(row) for row in rows]
 
     def alert(self, number: int) -> dict[str, Any] | None:
@@ -229,7 +232,7 @@ class Store:
                 return None
             evidence = database.execute("SELECT * FROM evidence WHERE alert = ? ORDER BY begin LIMIT 200", [number])
             connections = [dict(one) | {"packets": json.loads(one["packets"])} for one in evidence]
-            findings = database.execute("SELECT * FROM findings WHERE alert = ? ORDER BY time LIMIT 200", [number])
+            findings = database.execute("SELECT * FROM findings WHERE alert = ? ORDER BY time LIMIT 1000", [number])
             more = {
                 "findings": [dict(one) for one in findings],
                 "hints": [dict(one) for one in database.execute(HINTS, dict(row))],
