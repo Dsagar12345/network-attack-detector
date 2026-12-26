@@ -72,6 +72,16 @@ A model that is right for 99.99% of all connections still raises 40 false alarms
 - **Everything that belongs together is one alert.** At first, a flood raised thousands of them.
 - **What is harmless for one computer is harmless for all.** When the model didn't know the cloud of 2018, it raised 193 false alerts there in nine days. 191 of them were about the same address, where every computer in Amazon's cloud asks for its settings. At first, somebody would have had to say "harmless" for each of the 61 computers that did this. Now once is enough.
 
+## Passing by luck
+
+The detector had caught all five attacks every time that I ran them. When it was finished, I did everything once more from a fresh copy, and the attack on the website raised no alert. My report still said "caught", because one more connection had joined the older alert about the port scan. So the first mistake was in the report. Now an alert only counts if it began with the attack, or if it is of the right kind, and a test checks that.
+
+Then I repeated these two attacks and looked at the scores. The connections of the website attack got between 0.73 and 0.84, and an alert needs 0.8. So it was luck when it was caught. And without the port scan a few seconds before, the same attack got 0.92, and was caught every time.
+
+In my training network, every kind of attack has its own computer. So the model had never seen anybody who scans a server and then attacks its website, which is what most attackers do. I didn't need a new recording for that. The training now also reads the old one as if one computer did everything that the four attackers do. After that, the website attack got 0.95.
+
+One run had been too little to notice this, so I recorded FILLROUNDS rounds of all five attacks, in random order and with random pauses. They found another mistake. If the website attack came soon after the denial of service, it was added to that alert, because of a rule for the leftovers of a flood. Now that rule only takes connections that began during the flood. FILLRESULT
+
 ## Compared with Suricata
 
 I recorded the ordinary day and the five attacks a second time while the detector was watching them, with everything that was in the packets. Then [Suricata](https://suricata.io) 7.0.10 read these recordings, with its default settings and the free [ET Open](https://rules.emergingthreats.net/open/) rules of 26 December 2026.
