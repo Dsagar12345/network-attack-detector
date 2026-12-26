@@ -205,6 +205,13 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
     def for_programs() -> list[dict[str, Any]]:
         return store.alerts()
 
+    @app.get("/api/alerts/{number}")
+    def with_proof(number: int) -> dict[str, Any]:
+        """One alert, with everything that the page shows about it. Attackers have chosen some of these words."""
+        if alert := store.alert(number):
+            return alert
+        raise HTTPException(404, "There is no alert with this number.")
+
     @app.get("/api/version")
     def version() -> list[float]:
         """Changes whenever there is something new to see."""

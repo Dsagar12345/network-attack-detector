@@ -178,6 +178,15 @@ def test_what_a_person_said_is_remembered(store, page):
     assert store.alert(fill(store).id)["verdict"] is None, "the latest answer counts"
 
 
+def test_other_programs(store, page):
+    alert = fill(store)
+    (short,) = page.get("/api/alerts").json()
+    long = page.get(f"/api/alerts/{alert.id}").json()
+    assert short.items() <= long.items()
+    assert [one["source_port"] for one in long["evidence"]] == [51234] and long["findings"] == []
+    assert page.get("/api/alerts/999").status_code == 404
+
+
 def test_metrics(store, page):
     fill(store)
     text = page.get("/metrics").text

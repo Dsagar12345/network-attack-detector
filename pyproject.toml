@@ -15,6 +15,7 @@ ignore = [
 "training/lab/*" = ["S"]                   # a network that only exists to be attacked
 "training/lab/attacks.py" = ["S", "E501"]  # its commands are long
 "lab/office/*" = ["S"]
+"notebooks/*" = ["S602", "E501"]            # its commands are fixed, and long
 
 [tool.ruff.lint.isort]
 known-first-party = ["detector", "training"]

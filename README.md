@@ -54,7 +54,7 @@ flowchart LR
 
 The page shows for each alert what happened, how urgent it is, why the detector thinks so, and what to do first. [docs/attacks.md](docs/attacks.md) explains the kinds of attack, and what the detector misses.
 
-Other programs get the alerts from `/api/alerts`. `/metrics` is for Prometheus, and `/health` says whether the sensor is still alive. The sensor has only one right, which is to read packets, and nothing can connect to it.
+Other programs get the alerts from `/api/alerts`, and one of them with all its proof from `/api/alerts/3`. `/metrics` is for Prometheus, and `/health` says whether the sensor is still alive. The sensor has only one right, which is to read packets, and nothing can connect to it.
 
 ## How good are the rules?
 
@@ -167,8 +167,10 @@ Only watch networks that are yours, or where you have permission. The rules read
 | [model](model) | The trained model, and a card that says what it learned from |
 | [lab](lab), [docker-compose.yml](docker-compose.yml) | The network to try it on: the server, the office and the six attacks |
 | [training](training) | How the model and the rules were made: labels, models, comparison, the network that I built to learn from, and the program that writes the rules |
-| [tests](tests) | Recordings of the lab, and what the detector should say about them |
+| [tests](tests), [notebooks](notebooks) | Recordings of the lab, what the detector should say about them, and a notebook that repeats the measurements |
 | [docs](docs) | [The kinds of attack](docs/attacks.md), [the rules](docs/rules.md), [the model](docs/model.md), [what the research says](docs/research.md) and [how it was made](docs/how-it-was-made.md) |
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Dsagar12345/network-attack-detector/blob/main/notebooks/check.ipynb) repeats the measurements on one of Google's computers, from the recorded packets to the alerts, and compares them with the numbers here.
 
 To run the tests: `pip install -r requirements.txt`, then `pip install -r requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, also with a real Suricata next to them. Once a week, it starts the whole lab and runs all six attacks, and looks for packages with known weaknesses.
 
