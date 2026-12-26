@@ -1,9 +1,10 @@
 """Lets a model watch whole days, and counts what a security team would have seen: alerts."""
+
 import numpy as np
 
 from detector.alerts import Alerts
 
-from .dataset import FAMILIES, rules
+from .dataset import FAMILIES
 
 
 def watch(day, sure, threshold):
@@ -12,19 +13,22 @@ def watch(day, sure, threshold):
     suspicious = np.flatnonzero(bad > threshold)
     sensors, alerts = {}, {}
     for row in suspicious[day["end"][suspicious].argsort(kind="stable")].tolist():
-        sensor = sensors.setdefault(int(day["place"][row]), Alerts())                      # every recording has its own detector
+        sensor = sensors.setdefault(int(day["place"][row]), Alerts())  # every recording has its own detector
         now = float(day["end"][row])
-        alert = sensor.add(now, FAMILIES[kinds[row]], day["source"][row], day["target"][row], int(day["port"][row]), False, row)
+        alert = sensor.add(
+            now, FAMILIES[kinds[row]], day["source"][row], day["target"][row], int(day["port"][row]), False, row
+        )
         if alert:
             alerts.setdefault(id(alert), (alert, dict.fromkeys(alert.items, now)))[1][row] = now
     return [connections for _, connections in alerts.values()]
 
 
-def mark(day, network, name, alerts):
+def mark(day, alerts):
     """After how many seconds each attack was noticed (or None), and the false alerts.
 
     An alert is false if none of its connections has anything to do with an attack.
     """
+    begins = {name: day["begin"][day["attack"] == name].min() for name in np.unique(day["attack"]).tolist() if name}
     noticed, false = {}, []
     for connections in alerts:
         rows = list(connections)
@@ -33,7 +37,4 @@ def mark(day, network, name, alerts):
                 noticed[attack] = min(when, noticed.get(attack, when))
         if (day["family"][rows] == 0).all():
             false.append(rows)
-    begins = {}
-    for rule in rules(network, name):
-        begins.setdefault(rule["attack"], float(rule["begin"]))
     return {attack: noticed[attack] - begin if attack in noticed else None for attack, begin in begins.items()}, false

@@ -1,0 +1,17 @@
+{#- Every connection is a row, and every packet a bar. The colours are those of the wires in a network
+cable: the orange pair sends, and the green one receives. -#}
+{% macro drawing(connections, wide, high) %}
+{% set step = wide + [2, wide // 4] | max %}
+{% set width, height = step * FIRST_PACKETS, high * connections | length %}
+<svg class="drawing" viewBox="0 0 {{ width }} {{ height }}" width="{{ width }}" height="{{ height }}" role="img" aria-label="The first packets of {{ connections | length }} connections">
+  {% for one in connections %}
+  <g transform="translate(0 {{ loop.index0 * high }})">
+    {% if one.begin %}<title>{{ clock(one.begin, True) }}, from port {{ one.source_port }}, {{ "%.2f" | format(one.seconds) }} s, {{ amount(one.sent) }} sent, {{ amount(one.received) }} received</title>{% endif %}
+    <rect class="row" width="{{ width }}" height="{{ high }}"/>
+    <rect class="base" y="{{ high / 2 - 0.5 }}" width="{{ width }}" height="1"/>
+    {% for bar in bars(one.packets or one, high / 2) %}<rect class="{{ bar.look }}" x="{{ loop.index0 * step }}" y="{{ bar.top }}" width="{{ wide }}" height="{{ bar.tall }}"/>{% endfor %}
+
+  </g>
+  {% endfor %}
+</svg>
+{% endmacro %}

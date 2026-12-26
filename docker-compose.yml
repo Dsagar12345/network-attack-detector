@@ -48,6 +48,10 @@ services:
       - detector-data:/data
     networks: [lab]
     depends_on: [sensor]
+    healthcheck:                    # /health also says whether the sensor is alive
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
+      interval: 5s
+      start_period: 60s
     restart: unless-stopped
 
   # The attacker.

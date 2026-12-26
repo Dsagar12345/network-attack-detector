@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Compares the attacks you ran with the alerts that the detector raised, and puts the result in README.md."""
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+
+ATTACKS = {1: ("Port scan", "scan"), 2: ("Attack on the website", "web"), 3: ("Password guessing", "guessing"), 4: ("Remote control", "control"), 5: ("Denial of service", "dos")}
+KALI, SERVER, OFFICE = "10.20.0.30", "10.20.0.10", "10.20.0.40"
+
+
+def last_runs():
+    """The last time each attack was run: {1: {"started": ..., "ended": ...}, ...}"""
+    runs = {}
+    if not os.path.exists("/results/attacks.jsonl"):
+        sys.exit("Run an attack first: docker compose exec kali attack 1")
+    for line in open("/results/attacks.jsonl"):
+        step = json.loads(line)
+        if "started" in step:
+            runs[step["attack"]] = {"started": step["started"], "ended": step["started"]}
+        elif step["attack"] in runs:
+            runs[step["attack"]]["ended"] = step["ended"]
+    return runs
+
+
+def ask(question, *values):
+    database = sqlite3.connect("/results/detector.db", timeout=10)
+    database.row_factory = sqlite3.Row
+    try:
+        return [dict(row) for row in database.execute(question, values)]
+    finally:
+        database.close()
+
+
+def alert_for(number, run, alerts):
+    """The first alert of the right kind during this attack. If there is none, the first one of another kind, or None."""
+    during = [a for a in alerts if a["last_seen"] >= run["started"] and a["first_seen"] <= run["ended"] + 5 and KALI in (a["source"], a["target"])]
+    return next((a for a in during if a["kind"] == ATTACKS[number][1]), during[0] if during else None)
+
+
+def main():
+    runs = last_runs()
+    wait = max(run["ended"] for run in runs.values()) + 75 - time.time()      # a connection that stays open is judged after a minute
+    if wait > 0:
+        print(f"Waiting {wait:.0f} seconds until the detector has seen the end of the last attack.\n", flush=True)
+        time.sleep(wait)
+    alerts = ask("SELECT * FROM alerts ORDER BY raised")
+    lines, missed = ["| Attack | Caught | Alert after | What the alert said |", "| --- | --- | ---: | --- |"], []
+    for number, (name, kind) in ATTACKS.items():
+        if number not in runs:
+            lines.append(f"| {number}. {name} | not run yet | | |")
+            continue
+        alert = alert_for(number, runs[number], alerts)
+        if alert is None:
+            missed.append(name)
+            lines.append(f"| {number}. {name} | **no** | | |")
+        else:
+            caught = "yes" if alert["kind"] == kind else f"yes, as {dict(ATTACKS.values()) and next(n for n, k in ATTACKS.values() if k == alert['kind']).lower()}"
+            lines.append(f"| {number}. {name} | {caught} | {max(0, alert['raised'] - runs[number]['started']):.0f} s | {alert['detail']} |")
+    false = [a for a in alerts if a["source"] != KALI and a["target"] != KALI]
+    total = ask("SELECT sum(packets) AS packets, sum(bytes) AS bytes, sum(connections) AS connections FROM minutes")[0]
+    lines += ["", f"The ordinary work at the office raised {len(false) or 'no'} alerts. In total, the sensor saw {total['connections']:,} connections "
+                  f"({total['packets']:,} packets, {total['bytes'] / 1e6:,.0f} MB). Measured on {time.strftime('%d %B %Y')}."]
+    text = "\n".join(lines)
+    print(text)
+    readme = open("/README.md", encoding="utf-8").read()
+    new = re.sub(r"(<!-- results -->\n).*?(<!-- end results -->)", lambda m: f"{m[1]}{text}\n{m[2]}", readme, flags=re.S)
+    if new != readme:
+        open("/README.md", "w", encoding="utf-8", newline="\n").write(new)
+        print("\nREADME.md now shows this.")
+    for alert in false:
+        print("False alarm:", alert["detail"])
+    sys.exit(1 if false or missed or len(runs) < len(ATTACKS) else 0)
+
+
+main()

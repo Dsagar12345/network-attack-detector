@@ -1,0 +1,175 @@
+"""The page: does it show the right things, and does it keep strangers out?"""
+
+import json
+import re
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from detector.alerts import Alert
+from detector.page import make_app
+from detector.store import DAYS, Store
+
+ROW = {
+    "kind": "guessing",
+    "source": "10.0.0.9",
+    "target": "10.0.0.1",
+    "port": 22,
+    "first_seen": 1.8e9,
+    "last_seen": 1.8e9 + 60,
+    "raised": 1.8e9 + 5,
+    "connections": 4321,
+    "score": 0.93,
+    "detail": "10.0.0.9 called port 22 (SSH) of 10.0.0.1 4,321 times in 60 s.",
+    "reasons": json.dumps([{"name": "calls in a row", "value": 4321, "usual": 3, "rarely above": 40, "less": 0.2}]),
+}
+EVIDENCE = (
+    1.8e9,
+    "10.0.0.9",
+    51234,
+    "10.0.0.1",
+    22,
+    1.5,
+    800,
+    1200,
+    0.95,
+    json.dumps([[1, 0, 2], [-1, 0, 2], [1, 40, 0], [-1, 1400, 0]]),
+)
+
+
+@pytest.fixture
+def store(tmp_path):
+    return Store(tmp_path / "test.db")
+
+
+@pytest.fixture
+def page(store):
+    return TestClient(make_app(store.path), base_url="http://localhost:8090", follow_redirects=False)
+
+
+def fill(store, seen=None, **changes):
+    alert = Alert("guessing", 0, 0)
+    store.save(
+        [(alert, ROW | changes, [EVIDENCE])],
+        [(int(1.8e9 // 60), 100, 9000, 20, 5)],
+        {
+            "source": "eth0",
+            "seen": seen or time.time(),
+            "clock": 1.8e9,
+            "packets": 100,
+            "broken": 1,
+            "lost": 7,
+            "open": 3,
+            "trained": "today",
+            "threshold": 0.7,
+            "drift": '[["seconds", 0.4]]',
+        },
+    )
+    return alert
+
+
+def test_nothing_yet(page):
+    answer = page.get("/")
+    assert answer.status_code == 200 and "Nothing suspicious so far" in answer.text and "hasn't started" in answer.text
+
+
+def test_overview(store, page):
+    fill(store)
+    text = page.get("/").text
+    assert (
+        "One alert is waiting" in text
+        and "Password guessing" in text
+        and "4,321" in text
+        and "7 packets, because" in text
+        and "differs from the networks" in text
+    )
+
+
+def test_one_alert(store, page):
+    alert = fill(store)
+    text = page.get(f"/alert/{alert.id}").text
+    assert ROW["detail"] in text and "T1110" in text and "Do this first" in text and "Calls in a row" in text
+    assert text.count('class="sent"') >= 1 and text.count('class="received"') >= 1, "the packets are drawn"
+    assert page.get("/alert/999").status_code == 404
+
+
+def test_same_alert_again(store):
+    """While an attack goes on, its alert is updated, and there is no second one."""
+    alert = fill(store)
+    store.save([(alert, ROW | {"connections": 9999}, [EVIDENCE])], [], {})
+    assert [a["connections"] for a in store.alerts()] == [9999] and len(store.alert(alert.id)["evidence"]) == 2
+
+
+def test_decide(store, page):
+    alert = fill(store)
+    answer = page.post(f"/alert/{alert.id}", data={"verdict": "harmless", "note": "<script>alert(1)</script>"})
+    assert answer.status_code == 303
+    text = page.get(f"/alert/{alert.id}").text
+    assert "You said that it is harmless" in text and "<script>alert" not in text and "&lt;script&gt;" in text
+    assert "No alert is waiting" in page.get("/").text
+
+
+def test_strangers_stay_out(store, page):
+    alert = fill(store)
+    assert (
+        page.post(
+            f"/alert/{alert.id}", data={"verdict": "harmless"}, headers={"Sec-Fetch-Site": "cross-site"}
+        ).status_code
+        == 403
+    )
+    assert page.post(f"/alert/{alert.id}", data={"verdict": "whatever"}).status_code == 422
+    assert page.post("/alert/999", data={"verdict": "attack"}).status_code == 404
+    assert page.get("/", headers={"Host": "evil.example"}).status_code == 400
+    assert store.alerts()[0]["verdict"] is None
+
+
+def test_nothing_inside_the_page_can_run(store, page):
+    """The page forbids scripts and styles that are not in files of their own, so it must not need any."""
+    alert = fill(store)
+    for path in ("/", f"/alert/{alert.id}"):
+        answer = page.get(path)
+        assert "default-src 'none'" in answer.headers["Content-Security-Policy"]
+        assert not re.search(
+            r"<style|style=|onclick|<script>|javascript:|https?://(?!attack\.mitre\.org|www\.w3\.org)", answer.text
+        )
+
+
+def test_health(store, page):
+    assert page.get("/health").status_code == 503
+    fill(store)
+    assert page.get("/health").status_code == 200
+    fill(store, seen=time.time() - 3600)
+    assert page.get("/health").status_code == 503 and "has been silent since" in page.get("/").text
+
+
+def test_metrics(store, page):
+    fill(store)
+    text = page.get("/metrics").text
+    assert "detector_packets_lost_total 7\n" in text and 'detector_alerts{kind="guessing"} 1\n' in text
+    assert all(
+        re.fullmatch(r"# (HELP|TYPE) detector_\w+ .+|detector_\w+(\{kind=\"\w+\"\})? [\d.]+", line)
+        for line in text.splitlines()
+    )
+
+
+def test_traffic_has_no_gaps(store):
+    store.save([], [(100, 1, 1, 1, 0), (103, 5, 5, 5, 5)], {})
+    store.save([], [(103, 1, 1, 1, 0)], {})
+    assert [(m["minute"], m["connections"]) for m in store.traffic(5)] == [
+        (99, 0),
+        (100, 1),
+        (101, 0),
+        (102, 0),
+        (103, 6),
+    ]
+
+
+def test_old_things_go(store):
+    fill(store)
+    store.clean_up(now=1.8e9 + (DAYS - 1) * 86400)
+    assert len(store.alerts()) == 1
+    store.clean_up(now=1.8e9 + (DAYS + 1) * 86400)
+    assert not store.alerts() and not store.traffic()
+    with store.open() as database:
+        assert database.execute("SELECT count(*) FROM evidence").fetchone()[0] == 0

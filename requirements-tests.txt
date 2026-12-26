@@ -1,0 +1,7 @@
+# Only for the tests, on top of requirements.txt.
+httpx2
+hypothesis>=6.100
+mypy>=1.14
+pytest>=8.3
+ruff>=0.9
+scapy>=2.6

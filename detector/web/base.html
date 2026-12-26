@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Network attack detector{% endblock %}</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="{{ static | default('/static') }}/page.css">
+  <link rel="icon" href="{{ static | default('/static') }}/icon.svg">
+  {% if not static %}<script src="/static/page.js" defer></script>{% endif %}
+</head>
+<body>
+<header>
+  <p class="name"><a href="{{ home | default('/') }}">Network attack detector</a></p>
+  <p class="status{% if silent is none or silent > LIMIT %} silent{% endif %}">
+    {%- if recorded %}{{ recorded }}
+    {%- elif silent is none %}The sensor hasn't started yet.
+    {%- elif silent > LIMIT %}The sensor has been silent since {{ clock(sensor.seen) }}, so nobody is watching.
+    {%- else %}Watching {{ sensor.source }}{% endif -%}
+  </p>
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Sends the alerts to the Splunk of my Active Directory lab (github.com/Dsagar12345/ad-attack-detection-lab).
+# start-lab.cmd uses this file by itself if that lab is on.
+services:
+  splunk-sender:
+    image: network-attack-detector
+    pull_policy: never
+    container_name: detector-splunk-sender
+    command: python -m detector.splunk --database /data/detector.db
+    environment:
+      TZ: Asia/Kolkata
+      SPLUNK_ADDRESS: https://splunk:8089
+      SPLUNK_PASSWORD: ${SPLUNK_PASSWORD:?it is in the .env of the Active Directory lab}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    volumes:
+      - detector-data:/data
+    networks: [ad-lab]
+    restart: unless-stopped
+
+networks:
+  ad-lab:
+    name: ad-lab_lab
+    external: true

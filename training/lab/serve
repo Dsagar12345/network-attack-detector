@@ -9,6 +9,7 @@ fill)
     for n in $(seq 200); do head -c $((RANDOM * RANDOM % 300000 + 200)) /dev/urandom > /srv/www/a/$n; done
     for n in $(seq 20); do head -c $((RANDOM % 1500 + 40)) /dev/urandom | base64 > /srv/www/api/$n; done
     for n in 1 2 3; do head -c $((n * 9000000)) /dev/urandom > /srv/www/big/$n; done
+    echo 'wrong password' > /srv/www/login
     mkdir -p /srv/www/private && echo secret > /srv/www/private/index.html && htpasswd -bc /etc/lab.htpasswd admin 'admin-Tr4in!ng-2026'
     mkdir -p /home/backup/many && for n in $(seq 120); do head -c $((RANDOM % 40000 + 100)) /dev/urandom > /home/backup/many/$n; done
     chown -R backup /home/backup

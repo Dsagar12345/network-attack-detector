@@ -1,0 +1,214 @@
+"""The page with the alerts. It only reads what the sensor has written, and saves what a person decides.
+
+python -m detector.page                      http://localhost:8090
+python -m detector.page --export site        writes the pages into a folder, to publish them
+"""
+
+import argparse
+import json
+import math
+import pathlib
+import shutil
+import time
+from collections.abc import Awaitable, Callable, Iterable
+from typing import Any
+
+import jinja2
+import uvicorn
+from fastapi import FastAPI, Form, Header, HTTPException, Request, Response
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from .alerts import KINDS, SERVICES
+from .features import FIRST_PACKETS
+from .store import Store
+
+WEB = pathlib.Path(__file__).parent / "web"
+ORDINARY = json.loads((WEB / "ordinary.json").read_text(encoding="utf-8"))  # harmless connections, to compare with
+SILENT = 30  # seconds without a sign of life from the sensor
+ONLY_FROM_HERE = "; ".join(
+    [
+        "default-src 'none'",
+        *(f"{what}-src 'self'" for what in ("style", "script", "font", "img", "connect")),
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+    ]
+)
+
+
+def bars(packets: list, middle: float) -> list[dict[str, Any]]:
+    """One connection as a drawing: a bar for each packet, up if the caller sent it, and down if it came back."""
+    drawn = []
+    for side, size, _ in packets:
+        tall = 2 + (middle - 3) * math.log1p(size) / math.log1p(1460) if size else middle / 4.5
+        look = ("sent" if side > 0 else "received") + ("" if size else " empty")
+        top = middle - 0.5 - tall if side > 0 else middle + 0.5
+        drawn.append({"look": look, "top": round(top, 1), "tall": round(tall, 1)})
+    return drawn
+
+
+def clock(when: float, seconds: bool = False) -> str:
+    return time.strftime("%H:%M:%S" if seconds else "%H:%M", time.localtime(when))
+
+
+def day(when: float) -> str:
+    return time.strftime("%A %d %B %Y", time.localtime(when))
+
+
+def number(value: float) -> str:
+    """10,000 and 0.35, but never 0.3500001 or 1e-05."""
+    if value >= 100 or value == int(value):
+        return f"{value:,.0f}"
+    if value >= 0.01:
+        return f"{value:.1f}" if value >= 10 else f"{value:.2f}"
+    return f"{value:.4f}".rstrip("0").rstrip(".") or "0"
+
+
+def amount(size: float) -> str:
+    for unit in ("bytes", "kB", "MB"):
+        if size < 1000:
+            return f"{size:,.0f} {unit}" if unit == "bytes" or size >= 100 else f"{size:.1f} {unit}"
+        size /= 1000
+    return f"{size:,.1f} GB"
+
+
+def level(count: int) -> int:
+    """How dark a minute is: one step for each power of ten."""
+    return min(5, int(math.log10(count)) + 1) if count else 0
+
+
+TEMPLATES = jinja2.Environment(
+    loader=jinja2.FileSystemLoader(WEB), autoescape=True, trim_blocks=True, lstrip_blocks=True
+)
+TEMPLATES.globals.update(
+    KINDS=KINDS, SERVICES=SERVICES, FIRST_PACKETS=FIRST_PACKETS, LIMIT=SILENT,
+    bars=bars, clock=clock, day=day, number=number, amount=amount, level=level,
+)  # fmt: skip
+
+
+def state(store: Store) -> dict[str, Any]:
+    sensor = store.sensor()
+    silent = time.time() - sensor["seen"] if sensor else None
+    return {"sensor": sensor, "silent": silent, "drift": json.loads(sensor["drift"]) if sensor else None}
+
+
+def overview(store: Store, **look: Any) -> str:
+    alerts = store.alerts()
+    for alert in alerts[:50]:
+        alert["evidence"] = (store.alert(alert["id"]) or {"evidence": []})["evidence"][:3]
+    page = TEMPLATES.get_template("overview.html")
+    return page.render(alerts=alerts, traffic=store.traffic(), totals=store.totals(), **state(store), **look)
+
+
+def one_alert(store: Store, number: int, **look: Any) -> str | None:
+    alert = store.alert(number)
+    if alert is None:
+        return None
+    page, ordinary = TEMPLATES.get_template("alert.html"), ORDINARY.get(str(alert["port"]))
+    return page.render(alert=alert, kind=KINDS[alert["kind"]], ordinary=ordinary, **state(store), **look)
+
+
+def export(store: Store, to: pathlib.Path) -> None:
+    """The same pages as plain files, for a website that only shows them."""
+    look = {"static": "static", "home": "index.html", "link": "alert-{}.html".format, "recorded": "Recorded in the lab"}
+    shutil.copytree(WEB / "static", to / "static", dirs_exist_ok=True)
+    (to / "index.html").write_text(overview(store, **look), encoding="utf-8")
+    for alert in store.alerts():
+        (to / f"alert-{alert['id']}.html").write_text(one_alert(store, alert["id"], **look) or "", encoding="utf-8")
+
+
+def metrics(store: Store) -> str:
+    """For Prometheus, so that a company can watch the detector itself."""
+    sensor, alerts = store.sensor(), store.alerts()
+    strange = len(json.loads(sensor.get("drift", "null")) or [])
+    values = [
+        ("packets_total", "counter", sensor.get("packets", 0), "Packets that the sensor has seen"),
+        ("packets_lost_total", "counter", sensor.get("lost", 0), "Packets lost because the sensor was too slow"),
+        ("packets_broken_total", "counter", sensor.get("broken", 0), "Packets that made no sense"),
+        ("connections_open", "gauge", sensor.get("open", 0), "Connections that are still going on"),
+        ("seen_seconds", "gauge", round(sensor.get("seen", 0)), "When the sensor last gave a sign of life"),
+        ("strange_numbers", "gauge", strange, "How many of the model's numbers differ a lot from the training"),
+    ]
+    lines = []
+    for name, kind, value, about in values:
+        lines += [f"# HELP detector_{name} {about}", f"# TYPE detector_{name} {kind}", f"detector_{name} {value}"]
+    lines += ["# HELP detector_alerts Alerts that are kept, by kind", "# TYPE detector_alerts gauge"]
+    for kind in KINDS:
+        lines.append(f'detector_alerts{{kind="{kind}"}} {sum(alert["kind"] == kind for alert in alerts)}')
+    return "\n".join(lines) + "\n"
+
+
+def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", "127.0.0.1")) -> FastAPI:
+    store = Store(database)
+    app = FastAPI(title="Network attack detector", docs_url=None, redoc_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts))  # not for other websites
+    app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
+
+    @app.middleware("http")
+    async def only_from_here(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        answer = await call_next(request)
+        answer.headers["Content-Security-Policy"] = ONLY_FROM_HERE
+        answer.headers["X-Content-Type-Options"] = "nosniff"
+        answer.headers["Referrer-Policy"] = "no-referrer"
+        return answer
+
+    @app.get("/", response_class=HTMLResponse)
+    def everything() -> str:
+        return overview(store)
+
+    @app.get("/alert/{number}", response_class=HTMLResponse)
+    def one(number: int) -> str:
+        if page := one_alert(store, number):
+            return page
+        raise HTTPException(404, "There is no alert with this number.")
+
+    @app.post("/alert/{number}")
+    def decide(
+        number: int,
+        verdict: str = Form(pattern="^(attack|harmless)$"),
+        note: str = Form("", max_length=2000),
+        sec_fetch_site: str = Header("same-origin"),
+    ) -> Response:
+        if sec_fetch_site != "same-origin":
+            raise HTTPException(403, "Only this page can save a decision.")
+        if not store.decide(number, verdict, note.strip()):
+            raise HTTPException(404, "There is no alert with this number.")
+        return RedirectResponse(f"/alert/{number}", status_code=303)
+
+    @app.get("/api/alerts")
+    def for_programs() -> list[dict[str, Any]]:
+        return store.alerts()
+
+    @app.get("/api/version")
+    def version() -> list[float]:
+        """Changes whenever there is something new to see."""
+        alerts = store.alerts()
+        return [len(alerts), max((alert["last_seen"] for alert in alerts), default=0), store.totals()["connections"]]
+
+    @app.get("/metrics", response_class=PlainTextResponse)
+    def for_prometheus() -> str:
+        return metrics(store)
+
+    @app.get("/health")
+    def health() -> Response:
+        """200 if the sensor is alive, and 503 if it isn't."""
+        sensor = store.sensor()
+        alive = bool(sensor) and time.time() - sensor["seen"] < SILENT
+        return JSONResponse({"sensor": "alive" if alive else "silent"}, status_code=200 if alive else 503)
+
+    return app
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--database", type=pathlib.Path, default=pathlib.Path("detector.db"))
+    parser.add_argument("--host", default="127.0.0.1", help="the default can only be reached from this computer")
+    parser.add_argument("--export", type=pathlib.Path, help="write the pages into this folder instead")
+    args = parser.parse_args()
+    if args.export:
+        export(Store(args.database), args.export)
+    else:
+        print("The page is at http://localhost:8090", flush=True)
+        uvicorn.run(make_app(args.database), host=args.host, port=8090, log_level="warning", use_colors=False)

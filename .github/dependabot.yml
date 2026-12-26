@@ -1,0 +1,13 @@
+# Once a week, GitHub looks for new versions and suggests them. The tests then say whether they work.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule: {interval: weekly}
+    groups: {python: {patterns: ["*"]}}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directories: [/, /lab/server, /lab/kali]
+    schedule: {interval: weekly}

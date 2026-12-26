@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "drawing.html" import drawing with context %}
+{% block title %}{{ kind.name }} from {{ alert.source }}{% endblock %}
+{% block main %}
+<p class="about">{{ day(alert.first_seen) }}, {{ clock(alert.first_seen, True) }} to {{ clock(alert.last_seen, True) }}. <a href="https://attack.mitre.org/techniques/{{ kind.technique }}/">MITRE ATT&amp;CK {{ kind.technique }}</a></p>
+<h1>{{ kind.name }}</h1>
+<p class="detail">{{ alert.detail }}</p>
+<p class="first"><strong>Do this first.</strong> {{ kind.do_first.format(source=alert.source, target=alert.target) }}</p>
+
+<h2>What it looks like</h2>
+<p>Every row is a connection, and every bar a packet. Orange went from the caller to the server, and green came back. The bigger the packet, the taller the bar. Pale ones carry no data.</p>
+<div class="compare">
+  <figure><figcaption>{% if alert.connections <= 24 %}All {{ alert.connections }} connections{% else %}The first 24 of {{ "{:,}".format(alert.connections) }} connections{% endif %}</figcaption>{{ drawing(alert.evidence[:24], 10, 26) }}</figure>
+  {% if ordinary %}<figure><figcaption>For comparison: {{ ordinary.about }}</figcaption>{{ drawing(ordinary.connections, 10, 26) }}</figure>{% endif %}
+</div>
+
+{% if alert.reasons %}
+<h2>Why the model was suspicious</h2>
+<p>These numbers counted most. On average, the model gave these connections a score of {{ "%.2f" | format(alert.score) }}. An alert needs {{ sensor.threshold }}.</p>
+<table class="reasons">
+  <thead><tr><th scope="col">Number</th><th scope="col">Here</th><th scope="col">Usual</th><th scope="col">Rarely above</th></tr></thead>
+  <tbody>
+  {% for reason in alert.reasons %}
+  <tr><th scope="row">{{ reason.name | capitalize }}</th><td><strong>{{ number(reason.value) }}</strong></td><td>{{ number(reason.usual) }}</td><td>{{ number(reason["rarely above"]) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>The connections</h2>
+<div class="wide">
+<table class="connections">
+  <thead><tr><th scope="col">Time</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Lasted</th><th scope="col">Sent</th><th scope="col">Received</th><th scope="col">Score</th></tr></thead>
+  <tbody>
+  {% for one in alert.evidence[:20] %}
+  <tr><td>{{ clock(one.begin, True) }}</td><td>{{ one.source }}<small>:{{ one.source_port }}</small></td><td>{{ one.target }}<small>:{{ one.port }}</small></td><td>{{ "%.2f" | format(one.seconds) }} s</td><td>{{ amount(one.sent) }}</td><td>{{ amount(one.received) }}</td><td>{{ "%.2f" | format(one.score) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if alert.connections > 20 %}<p class="about">The first 20 of {{ "{:,}".format(alert.connections) }}.</p>{% endif %}
+
+{% if not recorded %}
+<form method="post" action="/alert/{{ alert.id }}">
+  <h2>{% if alert.verdict %}You said that it is {{ "an attack" if alert.verdict == "attack" else "harmless" }}{% else %}What do you say?{% endif %}</h2>
+  <label for="note">What you found out, if you want to write it down</label>
+  <textarea id="note" name="note" rows="2" maxlength="2000">{{ alert.note or "" }}</textarea>
+  <button class="main" name="verdict" value="attack">It is an attack</button>
+  <button name="verdict" value="harmless">It is harmless</button>
+</form>
+{% endif %}
+{% endblock %}

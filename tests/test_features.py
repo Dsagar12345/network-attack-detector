@@ -1,4 +1,6 @@
 """Are the numbers right that the models see?"""
+
+import itertools
 import statistics
 
 import numpy as np
@@ -9,7 +11,11 @@ from hypothesis import strategies as st
 from detector.connections import BACK, FIN, RST, SYN
 from detector.features import AROUND, CONNECTION, FIRST_PACKETS, NAMES, describe, first_packets
 
-PACKETS = st.lists(st.tuples(st.booleans(), st.sampled_from([2, 4, 16, 17, 18, 24]), st.integers(0, 1400), st.floats(0.002, 5)), min_size=1, max_size=40)
+PACKETS = st.lists(
+    st.tuples(st.booleans(), st.sampled_from([2, 4, 16, 17, 18, 24]), st.integers(0, 1400), st.floats(0.002, 5)),
+    min_size=1,
+    max_size=40,
+)
 
 
 def talk(steps, port):
@@ -21,22 +27,38 @@ def talk(steps, port):
 
 def slowly(c):
     """The same numbers, worked out one by one, without any tricks."""
-    packets = list(zip(c.times, c.sizes, c.flags))
+    packets = list(zip(c.times, c.sizes, c.flags, strict=True))
     source, target = [p for p in packets if not p[2] & BACK], [p for p in packets if p[2] & BACK]
 
     def summary(values):
         return [statistics.fmean(values), statistics.pstdev(values), max(values)] if values else [0, 0, 0]
 
     def gaps(some):
-        return summary([b[0] - a[0] for a, b in zip(some, some[1:])])
+        return summary([b[0] - a[0] for a, b in itertools.pairwise(some)])
 
     return [
-        c.protocol == 6, c.protocol == 17, packets[0][2] & SYN > 0, any(p[2] & 18 == 18 for p in packets),
-        any(p[2] & FIN for p in source), any(p[2] & FIN for p in target), any(p[2] & RST for p in source), any(p[2] & RST for p in target),
-        packets[-1][0] - packets[0][0], len(source), len(target), sum(p[1] > 0 for p in source), sum(p[1] > 0 for p in target),
-        sum(p[1] for p in source), sum(p[1] for p in target),
-        *summary([p[1] for p in source if p[1]]), *summary([p[1] for p in target if p[1]]),
-        *gaps(packets), *gaps(source), *gaps(target), *c.around]
+        c.protocol == 6,
+        c.protocol == 17,
+        packets[0][2] & SYN > 0,
+        any(p[2] & 18 == 18 for p in packets),
+        any(p[2] & FIN for p in source),
+        any(p[2] & FIN for p in target),
+        any(p[2] & RST for p in source),
+        any(p[2] & RST for p in target),
+        packets[-1][0] - packets[0][0],
+        len(source),
+        len(target),
+        sum(p[1] > 0 for p in source),
+        sum(p[1] > 0 for p in target),
+        sum(p[1] for p in source),
+        sum(p[1] for p in target),
+        *summary([p[1] for p in source if p[1]]),
+        *summary([p[1] for p in target if p[1]]),
+        *gaps(packets),
+        *gaps(source),
+        *gaps(target),
+        *c.around,
+    ]
 
 
 @given(st.lists(PACKETS, min_size=1, max_size=5))
@@ -67,7 +89,13 @@ def test_nothing_to_describe():
 
 def test_no_cheating():
     """The models must not see who it was, which port it was, or when it was."""
-    a, _ = connections(Talk(begin=1000, source="10.0.0.5", target="10.0.0.80", source_port=50000, port=80).visit().packets)
-    b, _ = connections(Talk(begin=9e8, source="192.168.7.7", target="172.20.1.1", source_port=61234, port=8443).visit().packets)
+    a, _ = connections(
+        Talk(begin=1000, source="10.0.0.5", target="10.0.0.80", source_port=50000, port=80).visit().packets
+    )
+    b, _ = connections(
+        Talk(begin=9e8, source="192.168.7.7", target="172.20.1.1", source_port=61234, port=8443).visit().packets
+    )
     np.testing.assert_allclose(describe(a), describe(b), rtol=1e-4, atol=1e-4)
-    assert not any(word in name for name in CONNECTION + AROUND for word in ("address", "port", "clock", "TTL", "window"))
+    assert not any(
+        word in name for name in CONNECTION + AROUND for word in ("address", "port", "clock", "TTL", "window")
+    )

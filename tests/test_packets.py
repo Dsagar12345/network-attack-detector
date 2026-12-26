@@ -1,4 +1,5 @@
 """Can the detector read every kind of recording, and does it survive damaged ones?"""
+
 import io
 
 import pytest
@@ -11,17 +12,40 @@ from detector.packets import NotARecording, read
 PACKETS = Talk().visit().packets
 
 
-@pytest.mark.parametrize("recording", [
-    pcap(PACKETS), pcap(PACKETS, ">"), pcap(PACKETS, nanoseconds=True), pcap(PACKETS, ">", nanoseconds=True), pcapng(PACKETS), pcapng(PACKETS, ">"),
-], ids=["pcap", "pcap, big-endian", "pcap, nanoseconds", "pcap, big-endian, nanoseconds", "pcapng", "pcapng, big-endian"])
+@pytest.mark.parametrize(
+    "recording",
+    [
+        pcap(PACKETS),
+        pcap(PACKETS, ">"),
+        pcap(PACKETS, nanoseconds=True),
+        pcap(PACKETS, ">", nanoseconds=True),
+        pcapng(PACKETS),
+        pcapng(PACKETS, ">"),
+    ],
+    ids=[
+        "pcap",
+        "pcap, big-endian",
+        "pcap, nanoseconds",
+        "pcap, big-endian, nanoseconds",
+        "pcapng",
+        "pcapng, big-endian",
+    ],
+)
 def test_every_format(recording):
     found = list(read(recording))
     assert [data for _, data, _ in found] == [data for _, data in PACKETS]
     assert [time for time, _, _ in found] == pytest.approx([time for time, _ in PACKETS], abs=2e-6)
 
 
-@pytest.mark.parametrize("link, cut", [(101, lambda f: f[14:]), (113, lambda f: bytes(14) + f[12:14] + f[14:]), (276, lambda f: f[12:14] + bytes(18) + f[14:])],
-                         ids=["no header", "Linux, any card", "Linux, any card, new"])
+@pytest.mark.parametrize(
+    "link, cut",
+    [
+        (101, lambda f: f[14:]),
+        (113, lambda f: bytes(14) + f[12:14] + f[14:]),
+        (276, lambda f: f[12:14] + bytes(18) + f[14:]),
+    ],
+    ids=["no header", "Linux, any card", "Linux, any card, new"],
+)
 def test_other_headers(link, cut):
     """Whatever comes before the IP header, the rest has to look the same."""
     found = list(read(pcap([(time, cut(data)) for time, data in PACKETS], link=link)))
@@ -43,7 +67,18 @@ def test_not_a_recording():
 
 
 @settings(max_examples=1000)
-@given(kind=st.sampled_from([b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x0a\x0d\x0d\x0a", pcapng(PACKETS).getvalue()[:60], pcap(PACKETS).getvalue()[:200]]), garbage=st.binary(max_size=400))
+@given(
+    kind=st.sampled_from(
+        [
+            b"\xd4\xc3\xb2\xa1",
+            b"\xa1\xb2\x3c\x4d",
+            b"\x0a\x0d\x0d\x0a",
+            pcapng(PACKETS).getvalue()[:60],
+            pcap(PACKETS).getvalue()[:200],
+        ]
+    ),
+    garbage=st.binary(max_size=400),
+)
 def test_garbage(kind, garbage):
     """Whatever is in the file, the only thing that may come out is a packet or a clear message."""
     try:

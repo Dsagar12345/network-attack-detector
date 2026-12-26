@@ -5,6 +5,7 @@
 
 The results go to results/, and report.py puts them into README.md.
 """
+
 import argparse
 import json
 import pathlib
@@ -30,11 +31,13 @@ def examine(folder, network, models, thresholds):
             sure = trained.ask(day)
             for threshold in thresholds:
                 if (1 - sure[day["family"] == 0, 0] > threshold).mean() > 0.02:
-                    results[model][str(threshold)]["false"] = None                  # far too many to be useful, and slow to count
+                    results[model][str(threshold)]["false"] = None  # far too many to be useful, and slow to count
                     continue
                 noticed, false = mark(day, network, name, watch(day, sure, threshold))
                 result = results[model][str(threshold)]
-                result["noticed"] |= {f"{name}: {attack}": None if after is None else round(after) for attack, after in noticed.items()}
+                result["noticed"] |= {
+                    f"{name}: {attack}": None if after is None else round(after) for attack, after in noticed.items()
+                }
                 if result["false"] is not None:
                     result["false"] += len(false)
         print(f"  watched {network} {name}", flush=True)
@@ -48,7 +51,10 @@ def between_networks(folder):
         for name, make in MODELS.items():
             begin = time.time()
             models[name] = make().train(data)
-            print(f"{name}: trained on {len(data['family']):,} connections of {home} in {time.time() - begin:.0f} s", flush=True)
+            print(
+                f"{name}: trained on {len(data['family']):,} connections of {home} in {time.time() - begin:.0f} s",
+                flush=True,
+            )
         results[f"trained on {home}, watched {away}"] = examine(folder, away, models, THRESHOLDS)
     return results
 
@@ -63,7 +69,10 @@ def unknown_attacks(folder, threshold=0.7):
                 of_family = np.unique(day["attack"][day["family"] == FAMILIES.index(family)])
                 if len(of_family):
                     noticed, _ = mark(day, network, name, watch(day, model.ask(day), threshold))
-                    results[family] |= {f"{network} {name}: {attack}": None if noticed[attack] is None else round(noticed[attack]) for attack in of_family.tolist()}
+                    results[family] |= {
+                        f"{network} {name}: {attack}": None if noticed[attack] is None else round(noticed[attack])
+                        for attack in of_family.tolist()
+                    }
         print(family, results[family], flush=True)
     return results
 
@@ -74,5 +83,9 @@ if __name__ == "__main__":
     parser.add_argument("--unknown", action="store_true")
     args = parser.parse_args()
     RESULTS.mkdir(exist_ok=True)
-    name, results = ("unknown-attacks", unknown_attacks(args.data)) if args.unknown else ("another-network", between_networks(args.data))
+    name, results = (
+        ("unknown-attacks", unknown_attacks(args.data))
+        if args.unknown
+        else ("another-network", between_networks(args.data))
+    )
     (RESULTS / f"{name}.json").write_text(json.dumps(results, indent=1), encoding="utf-8")

@@ -3,6 +3,7 @@
 Nothing here is dangerous. The orders are random letters, and nobody follows them. What counts
 is only how such calls look on the network.
 """
+
 import asyncio
 import random
 import sys
@@ -18,7 +19,10 @@ async def give_orders(reader, writer):
         while question := await asyncio.wait_for(reader.read(4096), 120):
             answer = "".join(random.choices("abcdefgh \n", k=random.choice([0, 0, 2, 20, 150, 800])))
             if question[:4] in (b"GET ", b"POST"):
-                writer.write(f"HTTP/1.1 200 OK\r\nServer: nginx\r\nContent-Length: {len(answer)}\r\nConnection: close\r\n\r\n{answer}".encode())
+                writer.write(
+                    f"HTTP/1.1 200 OK\r\nServer: nginx\r\nContent-Length: {len(answer)}\r\n"
+                    f"Connection: close\r\n\r\n{answer}".encode()
+                )
                 break
             writer.write(answer.encode() + b"\n")
         await writer.drain()
@@ -29,15 +33,26 @@ async def give_orders(reader, writer):
 
 async def bot(address, until):
     while time.time() < until:
-        every, wobble, port, kind = random.choice([1, 2, 5, 5, 10, 15, 30, 60]), random.choice([0, 0.05, 0.2, 0.4]), random.choice(PORTS), random.choice(["GET", "GET", "POST", "raw", "open"])
-        name, end = "".join(random.choices("abcdef0123456789", k=random.choice([8, 16, 64]))), time.time() + random.uniform(180, 420)
+        every, wobble, port, kind = (
+            random.choice([1, 2, 5, 5, 10, 15, 30, 60]),
+            random.choice([0, 0.05, 0.2, 0.4]),
+            random.choice(PORTS),
+            random.choice(["GET", "GET", "POST", "raw", "open"]),
+        )
+        name, end = (
+            "".join(random.choices("abcdef0123456789", k=random.choice([8, 16, 64]))),
+            time.time() + random.uniform(180, 420),
+        )
         while time.time() < min(end, until):
             try:
                 reader, writer = await asyncio.open_connection(BOSS, port, local_addr=(address, 0))
-                for _ in range(random.randint(5, 40) if kind == "open" else 1):         # some keep one connection open instead
+                for _ in range(random.randint(5, 40) if kind == "open" else 1):  # some keep one connection open instead
                     report = "".join(random.choices("abcdef0123456789", k=random.choice([0, 0, 40, 300])))
                     if kind in ("GET", "POST"):
-                        writer.write(f"{kind} /{name} HTTP/1.1\r\nHost: {BOSS}\r\nUser-Agent: python-requests/2.32\r\nContent-Length: {len(report)}\r\n\r\n{report}".encode())
+                        writer.write(
+                            f"{kind} /{name} HTTP/1.1\r\nHost: {BOSS}\r\nUser-Agent: python-requests/2.32\r\n"
+                            f"Content-Length: {len(report)}\r\n\r\n{report}".encode()
+                        )
                     else:
                         writer.write(f"{name} {report}\n".encode())
                     await reader.read(4096)

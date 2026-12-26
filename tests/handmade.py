@@ -1,4 +1,5 @@
 """Builds packets and recordings by hand, so that the tests know exactly what is in them."""
+
 import io
 import socket
 import struct
@@ -8,7 +9,18 @@ from detector.connections import ACK, FIN, PSH, RST, SYN, Meter
 CLIENT, SERVER = "10.0.0.5", "10.0.0.80"
 
 
-def frame(source=CLIENT, target=SERVER, source_port=50000, port=80, flags=ACK, size=0, protocol=6, number=0, vlan=False, fragment=0):
+def frame(
+    source=CLIENT,
+    target=SERVER,
+    source_port=50000,
+    port=80,
+    flags=ACK,
+    size=0,
+    protocol=6,
+    number=0,
+    vlan=False,
+    fragment=0,
+):
     """One Ethernet frame. The payload is only zeros, because the detector never looks at it."""
     if protocol == 6:
         body = struct.pack(">HHIIBBHHH", source_port, port, number, 0, 5 << 4, flags, 1024, 0, 0) + bytes(size)
@@ -19,9 +31,18 @@ def frame(source=CLIENT, target=SERVER, source_port=50000, port=80, flags=ACK, s
     kind = b"\x81\x00\x00\x07" if vlan else b""
     if ":" in source:
         addresses = socket.inet_pton(socket.AF_INET6, source) + socket.inet_pton(socket.AF_INET6, target)
-        return bytes(12) + kind + b"\x86\xdd" + struct.pack(">IHBB", 6 << 28, len(body), protocol, 64) + addresses + body
+        return (
+            bytes(12) + kind + b"\x86\xdd" + struct.pack(">IHBB", 6 << 28, len(body), protocol, 64) + addresses + body
+        )
     addresses = socket.inet_aton(source) + socket.inet_aton(target)
-    return bytes(12) + kind + b"\x08\x00" + struct.pack(">BBHHHBBH", 0x45, 0, 20 + len(body), number & 0xFFFF, fragment, 64, protocol, 0) + addresses + body
+    return (
+        bytes(12)
+        + kind
+        + b"\x08\x00"
+        + struct.pack(">BBHHHBBH", 0x45, 0, 20 + len(body), number & 0xFFFF, fragment, 64, protocol, 0)
+        + addresses
+        + body
+    )
 
 
 class Talk:
@@ -35,7 +56,12 @@ class Talk:
 
     def target(self, flags=ACK, size=0, after=0.01):
         about = {"source": CLIENT, "target": SERVER, "source_port": 50000, "port": 80} | self.about
-        about["source"], about["target"], about["source_port"], about["port"] = about["target"], about["source"], about["port"], about["source_port"]
+        about["source"], about["target"], about["source_port"], about["port"] = (
+            about["target"],
+            about["source"],
+            about["port"],
+            about["source_port"],
+        )
         return self._add(flags, size, after, **about)
 
     def _add(self, flags, size, after, **about):
@@ -74,13 +100,30 @@ def pcapng(packets, order="<", link=1):
     def block(kind, body):
         body += bytes(-len(body) % 4)
         return struct.pack(order + "II", kind, len(body) + 12) + body + struct.pack(order + "I", len(body) + 12)
+
     out = block(0x0A0D0D0A, struct.pack(order + "IHHq", 0x1A2B3C4D, 1, 0, -1))
-    out += block(1, struct.pack(order + "HHI", link, 0, 0) + struct.pack(order + "HHB3x", 9, 1, 9) + bytes(4))      # a clock in nanoseconds
-    out += block(5, bytes(12))                                                                                       # statistics, which nobody needs
+    out += block(
+        1, struct.pack(order + "HHI", link, 0, 0) + struct.pack(order + "HHB3x", 9, 1, 9) + bytes(4)
+    )  # a clock in nanoseconds
+    out += block(5, bytes(12))  # statistics, which nobody needs
     for time, data in packets:
         ticks = round(time * 1e9)
         out += block(6, struct.pack(order + "IIIII", 0, ticks >> 32, ticks & 0xFFFFFFFF, len(data), len(data)) + data)
     return io.BytesIO(out)
 
 
-__all__ = ["ACK", "CLIENT", "FIN", "Meter", "PSH", "RST", "SERVER", "SYN", "Talk", "connections", "frame", "pcap", "pcapng"]
+__all__ = [
+    "ACK",
+    "CLIENT",
+    "FIN",
+    "PSH",
+    "RST",
+    "SERVER",
+    "SYN",
+    "Meter",
+    "Talk",
+    "connections",
+    "frame",
+    "pcap",
+    "pcapng",
+]

@@ -1,0 +1,8 @@
+# Most of these files are read by Linux in a container, so they keep Linux line endings,
+# also when Git runs on Windows.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.onnx binary
+*.gz binary
+*.png binary
+*.woff2 binary

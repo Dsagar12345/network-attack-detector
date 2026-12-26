@@ -1,16 +1,19 @@
 """Turns the recordings into training data: one row for each connection, and what it was.
 
-    python -m training.dataset 2017 Tuesday                 one day
+    python -m training.dataset 2017 Tuesday                 one day, straight from the internet
     python -m training.dataset 2018 Friday-16-02-2018
+    python -m training.dataset own recording.pcap           a recording of training/lab
 
-The times and addresses of the attacks are in attacks.csv. They come from Liu, Engelen and
-others, who found many wrong labels in both datasets and corrected them:
+The times and addresses of the attacks of 2017 and 2018 are in attacks.csv. They come from Liu,
+Engelen and others, who found many wrong labels in both datasets and corrected them:
 https://intrusion-detection.distrinet-research.be/CNS2022/
 """
+
 import argparse
 import collections
 import csv
 import ipaddress
+import json
 import pathlib
 import socket
 import time
@@ -24,9 +27,28 @@ from training import download
 
 FAMILIES = ["harmless", "scan", "guessing", "dos", "web", "control", "exploit"]
 UNCLEAR = -1
-ATTACKERS = {"2017": {"172.16.0.1", "205.174.165.73"},
-             "2018": {"13.58.98.64", "18.221.219.4", "13.59.126.31", "18.219.211.138", "18.217.165.70", "18.219.193.20", "18.218.115.60", "18.219.9.1", "18.219.32.43",
-                      "18.218.55.126", "52.14.136.135", "18.219.5.43", "18.216.200.189", "18.218.229.235", "18.218.11.51", "18.216.24.42", "13.58.225.34"}}
+ATTACKERS = {
+    "2017": {"172.16.0.1", "205.174.165.73"},
+    "2018": {
+        "13.58.98.64",
+        "18.221.219.4",
+        "13.59.126.31",
+        "18.219.211.138",
+        "18.217.165.70",
+        "18.219.193.20",
+        "18.218.115.60",
+        "18.219.9.1",
+        "18.219.32.43",
+        "18.218.55.126",
+        "52.14.136.135",
+        "18.219.5.43",
+        "18.216.200.189",
+        "18.218.229.235",
+        "18.218.11.51",
+        "18.216.24.42",
+        "13.58.225.34",
+    },
+}
 
 
 def rules(network, day):
@@ -45,6 +67,7 @@ def label(rows, network, day_rules):
     could be reached from there, and strangers tried thousands of passwords on them. Both datasets
     call that harmless.
     """
+
     def is_one_of(column, addresses):
         return np.isin(rows[column], [address.encode() for address in addresses])
 
@@ -79,7 +102,10 @@ def in_the_internet(addresses):
 def rows(connections):
     sizes, gaps, flags = first_packets(connections)
     return {
-        "numbers": describe(connections), "sizes": sizes, "gaps": gaps, "flags": flags,
+        "numbers": describe(connections),
+        "sizes": sizes,
+        "gaps": gaps,
+        "flags": flags,
         "begin": np.array([c.times[0] for c in connections], float),
         "end": np.array([c.last for c in connections], float),
         "source": np.array([address(c.source) for c in connections], "S39"),
@@ -94,6 +120,31 @@ def address(raw):
     return socket.inet_ntop(socket.AF_INET if len(raw) == 4 else socket.AF_INET6, raw)
 
 
+OWN_ATTACKERS = {f"10.30.0.{200 + number}".encode(): family for number, family in enumerate(FAMILIES[1:5], 1)}
+BOSS = b"10.30.0.250"  # the computer that gives the "bots" their orders
+
+
+def label_own(rows, log):
+    """In my own recording, every attacker has an address, and the log says what it did when."""
+    family, attack = np.zeros(len(rows["begin"]), np.int8), np.full(len(rows["begin"]), "", "U40")
+    for row, source in enumerate(rows["source"].tolist()):
+        if rows["target"][row] == BOSS:
+            family[row], attack[row] = FAMILIES.index("control"), f"bot {source.decode()}"
+        elif source in OWN_ATTACKERS or not source.startswith(
+            (b"10.30.0.", b"fe80", b"::")
+        ):  # one flood comes from made-up addresses
+            family[row] = FAMILIES.index(OWN_ATTACKERS.get(source, "dos"))
+    for number, step in enumerate(log):
+        during = (
+            (rows["begin"] >= step["begin"] - 0.5)
+            & (rows["begin"] <= step["end"] + 5)
+            & (family == FAMILIES.index(step["family"]))
+            & (attack == "")
+        )
+        attack[during] = f"{number}: {step['command'].removeprefix('sh -c ')}"[:40]
+    return family, attack
+
+
 class Collection:
     """The labelled connections of one recording.
 
@@ -101,16 +152,16 @@ class Collection:
     twice "most", spread evenly over its time: first all of them, then every second, every fourth...
     """
 
-    def __init__(self, network, day_rules, most):
-        self.network, self.day_rules, self.most = network, day_rules, most
+    def __init__(self, label, most):
+        self.label, self.most = label, most
         self.parts, self.counts = [], collections.Counter()
         self.seen, self.every = collections.Counter(), collections.defaultdict(lambda: 1)
 
     def add(self, connections):
         part = rows(connections)
-        part["family"], part["attack"] = label(part, self.network, self.day_rules)
+        part["family"], part["attack"] = self.label(part)
         part["turn"] = np.zeros(len(part["begin"]), np.int64)
-        self.counts.update(zip(part["attack"].tolist(), part["family"].tolist()))
+        self.counts.update(zip(part["attack"].tolist(), part["family"].tolist(), strict=True))
         for attack in set(part["attack"].tolist()) - {""}:
             where = np.flatnonzero(part["attack"] == attack)
             part["turn"][where] = self.seen[attack] + np.arange(len(where))
@@ -137,31 +188,17 @@ def until_damaged(packets):
         print("  stops early:", error)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("network", choices=["2017", "2018"])
-    parser.add_argument("day")
-    parser.add_argument("--to", type=pathlib.Path, default=pathlib.Path("data"))
-    parser.add_argument("--computers", type=int, default=40, help="how many computers that weren't attacked to take from each day of 2018")
-    parser.add_argument("--most", type=int, default=50_000, help="keep up to twice as many connections of each attack")
-    args = parser.parse_args()
-    folder = args.to / args.network
-    folder.mkdir(parents=True, exist_ok=True)
-    day_rules = rules(args.network, args.day)
+def only(address, packets):
+    """What a sensor on this one computer would see."""
+    raw = socket.inet_aton(address)
+    return (packet for packet in packets if raw in (packet[1][26:30], packet[1][30:34]))
 
-    if args.network == "2017":
-        recordings = {"switch": lambda: download.packets_2017(args.day)}
-    else:
-        victims = {a for r in day_rules for a in (r["targets"] if r["family"] in ("guessing", "dos", "web") else r["sources"]).split()} - ATTACKERS["2018"]
-        if args.day == "Friday-02-03-2018":
-            victims = {f"172.31.69.{n}" for n in (6, 8, 10, 12, 14, 17, 23, 26, 29, 30)}
-        archive = download.archive_2018(args.day)
-        chosen = download.choose_2018(archive, victims, args.computers, seed=args.day)
-        recordings = {name: (lambda name=name: download.read(archive.open(name))) for name in chosen}
 
+def build(recordings, label, most, name):
+    """Goes through the recordings one after the other: {place: function that opens it}"""
     parts, counts = [], collections.Counter()
     for number, (place, packets) in enumerate(recordings.items()):
-        begin, meter, collection = time.time(), Meter(), Collection(args.network, day_rules, args.most)
+        begin, meter, collection = time.time(), Meter(), Collection(label, most)
         for turn, packet in enumerate(until_damaged(packets())):
             meter.add(*packet)
             if len(meter.done) >= 4000 or (turn % 200_000 == 0 and meter.done):
@@ -170,12 +207,69 @@ def main():
         part = collection.everything()
         parts.append(part | {"place": np.full(len(part["begin"]), number, np.int16)})
         counts.update(collection.counts)
-        print(f"{args.day} {place}: {meter.packets:,} packets, {meter.bytes / 1e9:.1f} GB, {meter.copies:,} copies, {meter.broken} broken, "
-              f"{sum(collection.counts.values()):,} connections in {time.time() - begin:.0f} s", flush=True)
-    data = {key: np.concatenate([part[key] for part in parts]) for key in parts[0]}
-    np.savez_compressed(folder / f"{args.day}.npz", **data, places=np.array(list(recordings)))
+        seen = f"{meter.packets:,} packets, {meter.bytes / 1e9:.1f} GB, {meter.copies:,} copies, {meter.broken} broken"
+        many = sum(collection.counts.values())
+        print(f"{name} {place}: {seen}, {many:,} connections in {time.time() - begin:.0f} s", flush=True)
     for (attack, family), count in sorted(counts.items()):
-        print(f"  {attack or '(no attack)':34s} {'unclear' if family < 0 else FAMILIES[family]:10s} {count:9,}")
+        print(f"  {attack or '(no attack)':42s} {'unclear' if family < 0 else FAMILIES[family]:10s} {count:9,}")
+    return {key: np.concatenate([part[key] for part in parts]) for key in parts[0]} | {
+        "places": np.array(list(recordings))
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("network", choices=["2017", "2018", "own"])
+    parser.add_argument("day", help='for the network "own", the file with the recording')
+    parser.add_argument("--to", type=pathlib.Path, default=pathlib.Path("data"))
+    parser.add_argument(
+        "--log",
+        type=pathlib.Path,
+        default=pathlib.Path("/tmp/training-lab/attacks.jsonl"),  # noqa: S108 - record.sh puts it there
+        help='what happened when in the network "own"',
+    )
+    parser.add_argument(
+        "--computers",
+        type=int,
+        default=40,
+        help="how many computers that weren't attacked to take from each day of 2018",
+    )
+    parser.add_argument("--most", type=int, default=50_000, help="keep up to twice as many connections of each attack")
+    args = parser.parse_args()
+    folder, name = args.to / args.network, args.day
+    folder.mkdir(parents=True, exist_ok=True)
+
+    if args.network == "own":
+        name, log = pathlib.Path(args.day).stem, [json.loads(line) for line in args.log.read_text().splitlines()]
+        views = {
+            "switch": lambda packets: packets,
+            "server a": lambda packets: only("10.30.0.10", packets),
+            "server b": lambda packets: only("10.30.0.11", packets),
+        }
+        recordings = {
+            place: (lambda view=view: view(download.read(open(args.day, "rb", 1 << 20))))
+            for place, view in views.items()
+        }
+        data = build(recordings, lambda rows: label_own(rows, log), args.most, name)
+    else:
+        day_rules = rules(args.network, args.day)
+        if args.network == "2017":
+            recordings = {"switch": lambda: download.packets_2017(args.day)}
+        else:
+            victims = {
+                a
+                for r in day_rules
+                for a in (r["targets"] if r["family"] in ("guessing", "dos", "web") else r["sources"]).split()
+            } - ATTACKERS["2018"]
+            if args.day == "Friday-02-03-2018":
+                victims = {f"172.31.69.{n}" for n in (6, 8, 10, 12, 14, 17, 23, 26, 29, 30)}
+            archive = download.archive_2018(args.day)
+            recordings = {
+                place: (lambda place=place: download.read(archive.open(place)))
+                for place in download.choose_2018(archive, victims, args.computers, seed=args.day)
+            }
+        data = build(recordings, lambda rows: label(rows, args.network, day_rules), args.most, name)
+    np.savez_compressed(folder / f"{name}.npz", **data)
 
 
 if __name__ == "__main__":

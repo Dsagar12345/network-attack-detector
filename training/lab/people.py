@@ -1,8 +1,9 @@
 """Ordinary visitors of the two servers. Everybody is different, and nobody is regular.
 
-    people.py                   30 people, each with an address of their own
-    people.py --one-address     60 people behind one address, as in an office
+people.py                   30 people, each with an address of their own
+people.py --one-address     60 people behind one address, as in an office
 """
+
 import argparse
 import asyncio
 import random
@@ -29,14 +30,20 @@ async def get(session, url):
         async with session.get(url) as answer:
             await answer.read()
     except FAILURES:
-        pass                                              # the server may be down, because it is being attacked
+        pass  # the server may be down, because it is being attacked
 
 
 async def look_up(address):
     """Asks for the address of a website, as every program does first."""
     name = f"{random.choice(['www', 'mail', 'api', 'cdn', 'static'])}{random.randrange(500)}.example"
-    question = struct.pack(">HHHHHH", random.randrange(65536), 0x0100, 1, 0, 0, 0) + b"".join(bytes([len(part)]) + part.encode() for part in name.split(".")) + b"\0\0\1\0\1"
-    transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=(address, 0), remote_addr=("10.30.0.11", 53))
+    question = (
+        struct.pack(">HHHHHH", random.randrange(65536), 0x0100, 1, 0, 0, 0)
+        + b"".join(bytes([len(part)]) + part.encode() for part in name.split("."))
+        + b"\0\0\1\0\1"
+    )
+    transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+        asyncio.DatagramProtocol, local_addr=(address, 0), remote_addr=("10.30.0.11", 53)
+    )
     transport.sendto(question)
     await asyncio.sleep(0.2)
     transport.close()
@@ -50,14 +57,21 @@ async def person(address, until):
     while time.time() < until:
         site = f"http{'s' * secure}://{random.choice(SERVERS)}"
         await look_up(address)
-        connector = aiohttp.TCPConnector(local_addr=(address, 0), limit_per_host=parallel, force_close=not keeps, ssl=False)
+        connector = aiohttp.TCPConnector(
+            local_addr=(address, 0), limit_per_host=parallel, force_close=not keeps, ssl=False
+        )
         async with aiohttp.ClientSession(connector=connector, timeout=aiohttp.ClientTimeout(total=30)) as session:
             for _ in range(random.randint(1, 10)):
                 await get(session, f"{site}/p/{random.randint(1, 40)}.html")
-                await asyncio.gather(*(get(session, f"{site}/a/{random.randint(1, 200)}") for _ in range(random.choice([0, 2, 5, 12, 25]))))
+                await asyncio.gather(
+                    *(
+                        get(session, f"{site}/a/{random.randint(1, 200)}")
+                        for _ in range(random.choice([0, 2, 5, 12, 25]))
+                    )
+                )
                 if random.random() < 0.03:
                     await get(session, f"{site}/big/{random.randint(1, 3)}")
-                if random.random() < 0.15:                                    # a page that keeps asking for news
+                if random.random() < 0.15:  # a page that keeps asking for news
                     every = random.choice([0.5, 1, 3, 8])
                     for _ in range(random.randint(4, 25)):
                         await get(session, f"{site}/api/{random.randint(1, 20)}")

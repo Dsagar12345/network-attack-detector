@@ -7,7 +7,7 @@ COPY --from=alpine:3 /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 RUN echo 'Acquire::https::CAInfo "/etc/ssl/certs/ca-certificates.crt";' > /etc/apt/apt.conf.d/99-https \
  && sed -i 's|http://http.kali.org|https://kali.download|' /etc/apt/sources.list.d/kali.sources \
  && apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends apache2-utils ca-certificates curl hydra nmap openssh-client python3 slowhttptest sshpass \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl dirb gobuster hydra nmap openssh-client python3 slowhttptest sshpass \
  && rm -rf /var/lib/apt/lists/*
 
 ENV PATH="/lab:${PATH}"

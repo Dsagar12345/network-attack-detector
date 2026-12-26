@@ -4,36 +4,41 @@ A recording can also be one that never ends: that's how the live detector gets i
 from tcpdump. For each packet, this yields the time in seconds, its bytes starting with an
 Ethernet header, and its length on the wire.
 """
+
 import struct
+from collections.abc import Iterator
+from typing import BinaryIO
+
+Packet = tuple[float, bytes, int]
 
 ETHERNET = 1
-LARGEST_PACKET = 1 << 18          # nothing real is bigger, so a bigger number means a damaged file
+LARGEST_PACKET = 1 << 18  # nothing real is bigger, so a bigger number means a damaged file
 
 
 class NotARecording(ValueError):
     """The file is no pcap or pcapng, or it is damaged."""
 
 
-def as_ethernet(link, frame):
+def as_ethernet(link: int, frame: bytes) -> bytes:
     """Some recordings leave out the Ethernet header, or have another one. This makes them all look the same."""
     if link == ETHERNET:
         return frame
-    if link == 113:                                                  # "any" interface on Linux
+    if link == 113:  # "any" interface on Linux
         return bytes(12) + frame[14:16] + frame[16:]
-    if link == 276:                                                  # the same, in newer versions
+    if link == 276:  # the same, in newer versions
         return bytes(12) + frame[0:2] + frame[20:]
-    if link in (12, 14, 101, 228, 229):                              # no header at all
+    if link in (12, 14, 101, 228, 229):  # no header at all
         return bytes(12) + (b"\x86\xdd" if frame[:1] and frame[0] >> 4 == 6 else b"\x08\x00") + frame
     raise NotARecording(f"This recording is of a kind that the detector can't read (link type {link}).")
 
 
-def exactly(file, size):
+def exactly(file: BinaryIO, size: int) -> bytes | None:
     """The next bytes of the file, or None if it ends before that."""
     data = file.read(size)
     return data if len(data) == size else None
 
 
-def read(file):
+def read(file: BinaryIO) -> Iterator[Packet]:
     """Every packet of a recording. A recording that was cut off simply ends there."""
     magic = file.read(4)
     try:
@@ -49,7 +54,7 @@ def read(file):
         raise NotARecording("The recording is damaged.") from None
 
 
-def _pcap(file, order, unit):
+def _pcap(file: BinaryIO, order: str, unit: float) -> Iterator[Packet]:
     header = exactly(file, 20)
     if header is None:
         return
@@ -65,14 +70,14 @@ def _pcap(file, order, unit):
         yield seconds + fraction * unit, frame if link == ETHERNET else as_ethernet(link, frame), length
 
 
-def _pcapng(file):
-    order, interfaces = "<", []
+def _pcapng(file: BinaryIO) -> Iterator[Packet]:
+    order, interfaces = "<", list[tuple[int, float, int]]()
     block_type = 0x0A0D0D0A
     while True:
         size_bytes = exactly(file, 4)
         if size_bytes is None:
             return
-        if block_type == 0x0A0D0D0A:                                 # a new section, which says the byte order
+        if block_type == 0x0A0D0D0A:  # a new section, which says the byte order
             magic = exactly(file, 4)
             if magic is None:
                 return
@@ -86,12 +91,12 @@ def _pcapng(file):
         body = exactly(file, size - 8)
         if body is None:
             return
-        if block_type == 6:                                          # a packet
+        if block_type == 6:  # a packet
             number, high, low, kept, length = struct.unpack_from(order + "IIIII", body)
             link, unit, offset = interfaces[number]
-            frame = body[20:20 + kept]
+            frame = body[20 : 20 + kept]
             yield (high << 32 | low) * unit + offset, frame if link == ETHERNET else as_ethernet(link, frame), length
-        elif block_type == 1:                                        # a network card
+        elif block_type == 1:  # a network card
             interfaces.append((struct.unpack_from(order + "H", body)[0], *_clock(body[8:-4], order)))
         next_type = exactly(file, 4)
         if next_type is None:
@@ -99,17 +104,17 @@ def _pcapng(file):
         block_type = struct.unpack(order + "I", next_type)[0]
 
 
-def _clock(options, order):
+def _clock(options: bytes, order: str) -> tuple[float, int]:
     """The unit of a card's clock, and the seconds to add to it."""
     unit, offset = 1e-6, 0
     while len(options) >= 4:
         code, size = struct.unpack_from(order + "HH", options)
-        value = options[4:4 + size]
+        value = options[4 : 4 + size]
         if code == 0:
             break
         if code == 9 and value:
             unit = 2.0 ** -(value[0] & 0x7F) if value[0] & 0x80 else 10.0 ** -value[0]
         elif code == 14 and len(value) == 8:
             offset = struct.unpack(order + "q", value)[0]
-        options = options[4 + (size + 3 & ~3):]
+        options = options[4 + (size + 3 & ~3) :]
     return unit, offset

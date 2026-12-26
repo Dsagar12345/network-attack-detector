@@ -3,10 +3,16 @@
 The sensor writes and the page reads, each in its own process. SQLite's write-ahead log
 lets them do that at the same time.
 """
+
 import contextlib
 import json
+import pathlib
 import sqlite3
 import time
+from collections.abc import Iterator, Mapping
+from typing import Any
+
+from .alerts import Alert
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS alerts (
@@ -23,7 +29,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     detail      TEXT NOT NULL,
     reasons     TEXT NOT NULL,             -- JSON: the numbers that made the model suspicious
     verdict     TEXT CHECK (verdict IN ('attack', 'harmless')),
-    note        TEXT
+    note        TEXT,
+    sent        REAL                       -- when Splunk got it
 );
 CREATE TABLE IF NOT EXISTS evidence (      -- some of the connections of each alert
     alert       INTEGER NOT NULL REFERENCES alerts (id) ON DELETE CASCADE,
@@ -36,7 +43,7 @@ CREATE TABLE IF NOT EXISTS evidence (      -- some of the connections of each al
     sent        INTEGER NOT NULL,          -- bytes from the source
     received    INTEGER NOT NULL,
     score       REAL NOT NULL,
-    packets     TEXT NOT NULL              -- JSON: the size of the first packets, negative if they came from the target
+    packets     TEXT NOT NULL              -- JSON: for each of the first packets [who sent it, its size, its flags]
 );
 CREATE INDEX IF NOT EXISTS evidence_of_alert ON evidence (alert);
 CREATE TABLE IF NOT EXISTS minutes (       -- what went through the network, minute by minute
@@ -48,21 +55,74 @@ CREATE TABLE IF NOT EXISTS minutes (       -- what went through the network, min
 );
 CREATE TABLE IF NOT EXISTS sensor (name TEXT PRIMARY KEY, value NOT NULL);
 """
-DAYS = 30                       # how long everything is kept
+
+NEW_ALERT = """
+INSERT INTO alerts (kind, source, target, port, first_seen, last_seen, raised, connections, score, detail, reasons)
+VALUES (:kind, :source, :target, :port, :first_seen, :last_seen, :raised, :connections, :score, :detail, :reasons)
+"""
+
+SAME_ALERT = """
+UPDATE alerts
+SET source = :source, target = :target, port = :port, last_seen = :last_seen,
+    connections = :connections, score = :score, detail = :detail, reasons = :reasons
+WHERE id = :id
+"""
+
+EVIDENCE = "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+
+MINUTES = """
+INSERT INTO minutes VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (minute) DO UPDATE SET
+    packets     = packets     + excluded.packets,
+    bytes       = bytes       + excluded.bytes,
+    connections = connections + excluded.connections,
+    suspicious  = suspicious  + excluded.suspicious
+"""
+
+SENSOR = "INSERT INTO sensor VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value"
+
+# The last minutes that were recorded. The clock fills in the minutes in which nothing happened.
+TRAFFIC = """
+WITH RECURSIVE
+    latest AS (SELECT max(minute) AS minute FROM minutes),
+    clock (minute) AS (
+        SELECT minute FROM latest WHERE minute IS NOT NULL
+        UNION ALL
+        SELECT minute - 1 FROM clock WHERE minute > (SELECT minute FROM latest) - ? + 1
+    )
+SELECT clock.minute,
+       coalesce(packets, 0)     AS packets,
+       coalesce(bytes, 0)       AS bytes,
+       coalesce(connections, 0) AS connections,
+       coalesce(suspicious, 0)  AS suspicious
+FROM clock LEFT JOIN minutes USING (minute)
+ORDER BY clock.minute
+"""
+
+TOTALS = """
+SELECT coalesce(sum(packets), 0)     AS packets,
+       coalesce(sum(bytes), 0)       AS bytes,
+       coalesce(sum(connections), 0) AS connections,
+       coalesce(sum(suspicious), 0)  AS suspicious
+FROM minutes
+"""
+
+DAYS = 30  # how long everything is kept
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path: str | pathlib.Path) -> None:
         self.path = str(path)
         with self.open() as database:
             database.execute("PRAGMA journal_mode = WAL")
             database.executescript(TABLES)
 
     @contextlib.contextmanager
-    def open(self):
+    def open(self) -> Iterator[sqlite3.Connection]:
         database = sqlite3.connect(self.path, timeout=10)
         database.row_factory = sqlite3.Row
         database.execute("PRAGMA foreign_keys = ON")
+        database.execute("PRAGMA synchronous = NORMAL")
         try:
             with database:
                 yield database
@@ -71,20 +131,24 @@ class Store:
 
     # What the sensor writes
 
-    def save(self, changes, minutes, sensor):
+    def save(
+        self,
+        changes: list[tuple[Alert, dict[str, Any], list[tuple]]],
+        minutes: list[tuple[int, ...]],
+        sensor: Mapping[str, Any],
+    ) -> None:
         """Everything that happened in the last second, in one go."""
         with self.open() as database:
             for alert, row, evidence in changes:
                 if alert.id is None:
-                    alert.id = database.execute(f"INSERT INTO alerts ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values())).lastrowid
+                    alert.id = database.execute(NEW_ALERT, row).lastrowid
                 else:
-                    database.execute(f"UPDATE alerts SET {', '.join(f'{name} = ?' for name in row)} WHERE id = ?", [*row.values(), alert.id])
-                database.executemany("INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [(alert.id, *one) for one in evidence])
-            database.executemany("INSERT INTO minutes VALUES (?, ?, ?, ?, ?) ON CONFLICT (minute) DO UPDATE SET packets = packets + excluded.packets, bytes = bytes + excluded.bytes, "
-                                 "connections = connections + excluded.connections, suspicious = suspicious + excluded.suspicious", minutes)
-            database.executemany("INSERT INTO sensor VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", sensor.items())
+                    database.execute(SAME_ALERT, row | {"id": alert.id})
+                database.executemany(EVIDENCE, [(alert.id, *one) for one in evidence])
+            database.executemany(MINUTES, minutes)
+            database.executemany(SENSOR, sensor.items())
 
-    def clean_up(self, now=None):
+    def clean_up(self, now: float | None = None) -> None:
         before = (now or time.time()) - DAYS * 86400
         with self.open() as database:
             database.execute("DELETE FROM alerts WHERE last_seen < ?", [before])
@@ -92,42 +156,49 @@ class Store:
 
     # What the page reads
 
-    def alerts(self):
+    def alerts(self) -> list[dict[str, Any]]:
         with self.open() as database:
-            return [self._alert(row) for row in database.execute("SELECT * FROM alerts ORDER BY raised DESC, id DESC LIMIT 500")]
+            rows = database.execute("SELECT * FROM alerts ORDER BY raised DESC, id DESC LIMIT 500")
+            return [self._alert(row) for row in rows]
 
-    def alert(self, number):
+    def alert(self, number: int) -> dict[str, Any] | None:
+        """One alert, together with some of its connections."""
         with self.open() as database:
             row = database.execute("SELECT * FROM alerts WHERE id = ?", [number]).fetchone()
             if row is None:
                 return None
-            evidence = database.execute("SELECT * FROM evidence WHERE alert = ? ORDER BY begin LIMIT 200", [number]).fetchall()
-            return self._alert(row) | {"evidence": [dict(one) | {"packets": json.loads(one["packets"])} for one in evidence]}
+            evidence = database.execute("SELECT * FROM evidence WHERE alert = ? ORDER BY begin LIMIT 200", [number])
+            connections = [dict(one) | {"packets": json.loads(one["packets"])} for one in evidence]
+            return self._alert(row) | {"evidence": connections}
 
     @staticmethod
-    def _alert(row):
+    def _alert(row: sqlite3.Row) -> dict[str, Any]:
         return dict(row) | {"reasons": json.loads(row["reasons"])}
 
-    def decide(self, number, verdict, note):
+    def decide(self, number: int, verdict: str, note: str) -> bool:
         with self.open() as database:
-            return database.execute("UPDATE alerts SET verdict = ?, note = ? WHERE id = ?", [verdict, note, number]).rowcount == 1
+            change = database.execute("UPDATE alerts SET verdict = ?, note = ? WHERE id = ?", [verdict, note, number])
+            return change.rowcount == 1
 
-    def traffic(self, minutes=60):
-        """The last minutes that were recorded, without gaps."""
+    def traffic(self, minutes: int = 60) -> list[dict[str, int]]:
         with self.open() as database:
-            return [dict(row) for row in database.execute("""
-                WITH RECURSIVE clock (minute) AS (
-                    SELECT max(minute) FROM minutes
-                    UNION ALL SELECT minute - 1 FROM clock WHERE minute > (SELECT max(minute) FROM minutes) - ? + 1
-                )
-                SELECT clock.minute, coalesce(packets, 0) AS packets, coalesce(bytes, 0) AS bytes, coalesce(connections, 0) AS connections, coalesce(suspicious, 0) AS suspicious
-                FROM clock LEFT JOIN minutes USING (minute) WHERE clock.minute IS NOT NULL ORDER BY clock.minute""", [minutes])]
+            return [dict(row) for row in database.execute(TRAFFIC, [minutes])]
 
-    def sensor(self):
+    def sensor(self) -> dict[str, Any]:
         with self.open() as database:
             return dict(database.execute("SELECT name, value FROM sensor").fetchall())
 
-    def totals(self):
+    def totals(self) -> dict[str, int]:
         with self.open() as database:
-            return dict(database.execute("SELECT coalesce(sum(packets), 0) AS packets, coalesce(sum(bytes), 0) AS bytes, coalesce(sum(connections), 0) AS connections, "
-                                         "coalesce(sum(suspicious), 0) AS suspicious, (SELECT count(*) FROM alerts) AS alerts FROM minutes").fetchone())
+            return dict(database.execute(TOTALS).fetchone())
+
+    # What splunk.py needs
+
+    def unsent(self, before: float) -> list[dict[str, Any]]:
+        with self.open() as database:
+            rows = database.execute("SELECT * FROM alerts WHERE sent IS NULL AND raised < ? ORDER BY raised", [before])
+            return [self._alert(row) for row in rows]
+
+    def sent(self, number: int) -> None:
+        with self.open() as database:
+            database.execute("UPDATE alerts SET sent = ? WHERE id = ?", [time.time(), number])

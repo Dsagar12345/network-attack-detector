@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "drawing.html" import drawing with context %}
+{% set open = alerts | rejectattr("verdict") | list %}
+{% block main %}
+<h1>
+  {%- if not alerts %}Nothing suspicious so far
+  {%- elif not open %}No alert is waiting
+  {%- elif open | length == 1 %}One alert is waiting for you
+  {%- else %}{{ open | length }} alerts are waiting for you{% endif -%}
+</h1>
+<p>{{ "{:,}".format(totals.connections) }} connections have been checked. {% if totals.suspicious %}{{ "{:,}".format(totals.suspicious) }} of them were suspicious.{% else %}None of them was suspicious.{% endif %}</p>
+{% if not alerts and not recorded %}
+<p>If this is the lab, start an attack: <code>docker compose exec kali attack 1</code></p>
+{% endif %}
+
+{% if alerts %}
+<table class="alerts">
+  <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">From</th><th scope="col">To</th><th scope="col" class="count">Connections</th><th scope="col">What they look like</th></tr></thead>
+  <tbody>
+  {% for alert in alerts %}
+  <tr{% if alert.verdict %} class="decided"{% endif %}>
+    <td class="when">{{ clock(alert.first_seen) }}</td>
+    <td class="what"><a href="{{ link(alert.id) if link else '/alert/%d' % alert.id }}">{{ KINDS[alert.kind].name }}</a>{% if alert.verdict %}<br><small>You said: {{ alert.verdict }}</small>{% endif %}</td>
+    <td class="from">{{ alert.source }}</td>
+    <td class="to">{{ alert.target }}<small>{% if alert.kind != "scan" %}port {{ alert.port }}{% if alert.port in SERVICES %} ({{ SERVICES[alert.port] }}){% endif %}{% else %}many ports{% endif %}</small></td>
+    <td class="count">{{ "{:,}".format(alert.connections) }}</td>
+    <td class="look">{% if alert.evidence %}{{ drawing(alert.evidence, 4, 16) }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if traffic %}
+<h2>Connections per minute</h2>
+<div class="wide latest">
+<table class="activity">
+  <thead><tr><th></th>{% for minute in traffic %}<th scope="col">{% if minute.minute % 10 == 0 %}{{ clock(minute.minute * 60) }}{% endif %}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for row, name in (("connections", "All"), ("suspicious", "Suspicious")) %}
+    <tr><th scope="row">{{ name }}</th>{% for minute in traffic %}<td class="level-{{ level(minute[row]) }}" title="{{ clock(minute.minute * 60) }}: {{ "{:,}".format(minute[row]) }}"><span>{{ minute[row] }}</span></td>{% endfor %}</tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="scale">None <i class="level-0"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i><i class="level-4"></i><i class="level-5"></i> 10,000 or more. Each step is ten times as many.</p>
+{% endif %}
+
+{% if sensor and not recorded %}
+<h2>The sensor</h2>
+<dl>
+  <div><dt>Seen</dt><dd>{{ "{:,}".format(sensor.packets) }} packets, {{ amount(totals.bytes) }} since it started to keep records</dd></div>
+  <div><dt>Lost</dt><dd>{% if sensor.lost %}<strong>{{ "{:,}".format(sensor.lost) }} packets, because there were more than it could read</strong>{% else %}no packets{% endif %}</dd></div>
+  <div><dt>Model</dt><dd>trained on {{ sensor.trained }}. An alert needs a score of {{ sensor.threshold }}</dd></div>
+  <div><dt>This network</dt><dd>
+    {%- if drift is none %}too few connections to compare it with the networks from the training
+    {%- elif not drift %}looks like the networks from the training
+    {%- else %}differs from the networks from the training in {{ drift | length }} of the model's numbers, most of all in: {{ drift[:3] | map(attribute=0) | join(", ") }}. The more it differs, the less you should rely on the model{% endif %}</dd></div>
+</dl>
+{% endif %}
+{% endblock %}
