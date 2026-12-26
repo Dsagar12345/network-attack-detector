@@ -13,6 +13,7 @@ from detector.store import DAYS, Store
 
 ROW = {
     "kind": "guessing",
+    "thing": "guessing by 10.0.0.9 at 10.0.0.1 port 22",
     "source": "10.0.0.9",
     "target": "10.0.0.1",
     "port": 22,
@@ -163,7 +164,7 @@ def test_health(store, page):
 def test_what_a_person_said_is_remembered(store, page):
     """If a monitoring program looks like a bot, somebody has to say so only once."""
     page.post(f"/alert/{fill(store).id}", data={"verdict": "harmless", "note": "our monitoring"})
-    same, other = fill(store), fill(store, target="10.0.0.99")
+    same, other = fill(store), fill(store, thing="guessing by 10.0.0.9 at 10.0.0.99 port 22")
     assert store.alert(same.id)["verdict"] == "harmless" and store.alert(same.id)["note"] == "our monitoring"
     assert store.alert(other.id)["verdict"] is None, "that is something else"
     assert "One alert is waiting" in page.get("/").text

@@ -8,7 +8,7 @@ from .dataset import FAMILIES
 
 
 def watch(day, sure, threshold):
-    """All alerts of one day, each as {connection: when it became part of the alert}."""
+    """All alerts of one day, each with {connection: when it became part of the alert}."""
     bad, kinds = 1 - sure[:, 0], sure[:, 1:].argmax(1) + 1
     suspicious = np.flatnonzero(bad > threshold)
     sensors, alerts = {}, {}
@@ -20,7 +20,7 @@ def watch(day, sure, threshold):
         )
         if alert:
             alerts.setdefault(id(alert), (alert, dict.fromkeys(alert.items, now)))[1][row] = now
-    return [connections for _, connections in alerts.values()]
+    return list(alerts.values())
 
 
 def mark(day, alerts):
@@ -30,11 +30,11 @@ def mark(day, alerts):
     """
     begins = {name: day["begin"][day["attack"] == name].min() for name in np.unique(day["attack"]).tolist() if name}
     noticed, false = {}, []
-    for connections in alerts:
+    for alert, connections in alerts:
         rows = list(connections)
         for attack, when in zip(day["attack"][rows].tolist(), connections.values(), strict=True):
             if attack:
                 noticed[attack] = min(when, noticed.get(attack, when))
         if (day["family"][rows] == 0).all():
-            false.append(rows)
+            false.append(alert)
     return {attack: noticed[attack] - begin if attack in noticed else None for attack, begin in begins.items()}, false

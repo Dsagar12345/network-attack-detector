@@ -92,13 +92,14 @@ class Detector:
         return changes, minutes
 
     def row(self, alert: Alert) -> dict[str, Any]:
-        """What the database keeps of an alert. If there are several addresses or ports, it is the most common one."""
-        port = alert.ports.most_common(1)[0][0]
+        """What the database keeps of an alert."""
+        source, target, port = alert.usual()
         some = np.array([numbers for _, numbers, _ in alert.items[-20:]])
         return {
             "kind": alert.kind,
-            "source": alert.sources.most_common(1)[0][0],
-            "target": alert.targets.most_common(1)[0][0],
+            "thing": alert.thing(),
+            "source": source,
+            "target": target,
             "port": port,
             "first_seen": alert.first,
             "last_seen": alert.last,

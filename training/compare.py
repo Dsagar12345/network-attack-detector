@@ -48,12 +48,13 @@ def examine(folder: pathlib.Path, network: str, days, model) -> dict:
     """Lets a model watch every day of a network, with one threshold after the other.
 
     {threshold: {"noticed": {attack: after how many seconds, or None}, "false": how many false alerts,
+    "things": how many different things these are about, because a person has to judge each only once,
     "suspicious": [how many harmless connections looked suspicious, how many there were],
     "strangers": [how many of them were noticed, how many there were]}}
     """
-    results = {}
+    results, things = {}, {threshold: set() for threshold in THRESHOLDS}
     for threshold in THRESHOLDS:
-        results[str(threshold)] = {"noticed": {}, "false": 0, "suspicious": [0, 0], "strangers": [0, 0]}
+        results[str(threshold)] = {"noticed": {}, "false": 0, "things": 0, "suspicious": [0, 0], "strangers": [0, 0]}
     for name in days:
         day = load(folder, network, name, exam=True)
         sure = model.ask(day)
@@ -62,6 +63,8 @@ def examine(folder: pathlib.Path, network: str, days, model) -> dict:
             result = results[str(threshold)]
             noticed, false = mark(day, watch(day, sure, threshold))
             result["false"] += len(false)
+            things[threshold] |= {alert.thing() for alert in false}
+            result["things"] = len(things[threshold])
             result["suspicious"][0] += int((score > threshold).sum())
             result["suspicious"][1] += len(score)
             for attack, after in noticed.items():
@@ -76,7 +79,8 @@ def examine(folder: pathlib.Path, network: str, days, model) -> dict:
 
 def summary(result: dict) -> str:
     noticed, (known, all_of_them) = result["noticed"].values(), result["strangers"]
-    text = f"{sum(after is not None for after in noticed)}/{len(noticed)} noticed, {result['false']} false"
+    text = f"{sum(after is not None for after in noticed)}/{len(noticed)} noticed"
+    text += f", {result['false']} false about {result['things']}"
     return text + (f", {known}/{all_of_them} strangers" if all_of_them else "")
 
 

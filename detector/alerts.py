@@ -105,13 +105,25 @@ class Alert:
         if len(self.items) < self.KEEP:
             self.items.append(item)
 
+    def usual(self) -> tuple[str, str, int]:
+        """The source, target and port with the most connections, if there are several."""
+        return self.sources.most_common(1)[0][0], self.targets.most_common(1)[0][0], self.ports.most_common(1)[0][0]
+
+    def thing(self) -> str:
+        """What a person has to judge. If they say that it is harmless, it doesn't bother them again.
+
+        For remote control, that is the service: if it is harmless, it is harmless for every computer.
+        """
+        source, target, port = self.usual()
+        if self.kind == "scan":
+            return f"scan by {source}"
+        if self.kind == "control":
+            return f"control by {target} port {port}"
+        return f"{self.kind} by {source} at {target} port {port}"
+
     def detail(self) -> str:
         """What happened, in one or two sentences."""
-        source, target, port = (
-            self.sources.most_common(1)[0][0],
-            self.targets.most_common(1)[0][0],
-            self.ports.most_common(1)[0][0],
-        )
+        source, target, port = self.usual()
         service = f"port {port}" + (f" ({SERVICES[port]})" if port in SERVICES else "")
         took = duration(self.last - self.first)
         if self.kind == "scan":

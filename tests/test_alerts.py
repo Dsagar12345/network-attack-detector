@@ -99,6 +99,18 @@ def test_attack_on_a_website_counts_the_requests():
     )
 
 
+def test_what_a_person_judges():
+    """A service that is harmless for one computer is harmless for all. But a scanner is only one computer."""
+
+    def thing(kind, source, target, port):
+        (alert,) = feed([(i, kind, source, target, port) for i in range(5)])
+        return alert.thing()
+
+    assert thing("control", "a", "cloud", 80) == thing("control", "b", "cloud", 80) != thing("control", "a", "c", 80)
+    assert thing("scan", "a", "x", 1) == thing("scan", "a", "y", 2) != thing("scan", "b", "x", 1)
+    assert thing("guessing", "a", "x", 22) != thing("guessing", "b", "x", 22)
+
+
 @pytest.mark.parametrize(
     "seconds, says",
     [(0, "less than a second"), (1, "1 s"), (119, "119 s"), (120, "2 min"), (7100, "118 min"), (7200, "2 h")],

@@ -18,6 +18,7 @@ TABLES = """
 CREATE TABLE IF NOT EXISTS alerts (
     id          INTEGER PRIMARY KEY,
     kind        TEXT NOT NULL,
+    thing       TEXT NOT NULL,             -- what a person has to judge only once
     source      TEXT NOT NULL,             -- the address with the most connections, if there are several
     target      TEXT NOT NULL,
     port        INTEGER NOT NULL,
@@ -59,24 +60,21 @@ CREATE TABLE IF NOT EXISTS sensor (name TEXT PRIMARY KEY, value NOT NULL);
 
 NEW_ALERT = """
 INSERT INTO alerts (
-    kind, source, target, port, first_seen, last_seen, raised, connections, score, detail, reasons, verdict, note
+    kind, thing, source, target, port, first_seen, last_seen, raised, connections, score, detail, reasons, verdict, note
 ) VALUES (
-    :kind, :source, :target, :port, :first_seen, :last_seen, :raised, :connections, :score, :detail, :reasons,
+    :kind, :thing, :source, :target, :port, :first_seen, :last_seen, :raised, :connections, :score, :detail, :reasons,
     :verdict, :note
 )
 """
 
 # What a person said about the same thing the last time.
 LAST_VERDICT = """
-SELECT verdict, note FROM alerts
-WHERE verdict IS NOT NULL AND kind = :kind AND source = :source
-  AND (kind = 'scan' OR (target = :target AND port = :port))
-ORDER BY id DESC LIMIT 1
+SELECT verdict, note FROM alerts WHERE verdict IS NOT NULL AND thing = :thing ORDER BY id DESC LIMIT 1
 """
 
 SAME_ALERT = """
 UPDATE alerts
-SET source = :source, target = :target, port = :port, last_seen = :last_seen,
+SET thing = :thing, source = :source, target = :target, port = :port, last_seen = :last_seen,
     connections = :connections, score = :score, detail = :detail, reasons = :reasons
 WHERE id = :id
 """
