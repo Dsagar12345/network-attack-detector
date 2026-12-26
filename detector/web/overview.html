@@ -35,7 +35,7 @@
 <h2>Connections per minute</h2>
 <div class="wide latest">
 <table class="activity">
-  <thead><tr><th></th>{% for minute in traffic %}<th scope="col">{% if minute.minute % 10 == 0 %}{{ clock(minute.minute * 60) }}{% endif %}</th>{% endfor %}</tr></thead>
+  <thead><tr><th></th>{% for minute in traffic %}<th scope="col">{% if minute.minute % 10 == 0 and loop.revindex > 2 %}{{ clock(minute.minute * 60) }}{% endif %}</th>{% endfor %}</tr></thead>
   <tbody>
     {% for row, name in (("connections", "All"), ("suspicious", "Suspicious")) %}
     <tr><th scope="row">{{ name }}</th>{% for minute in traffic %}<td class="level-{{ level(minute[row]) }}" title="{{ clock(minute.minute * 60) }}: {{ "{:,}".format(minute[row]) }}"><span>{{ minute[row] }}</span></td>{% endfor %}</tr>

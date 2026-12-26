@@ -10,12 +10,15 @@ import re
 from detector.alerts import KINDS
 
 ROOT = pathlib.Path(__file__).parent.parent
-NETWORKS = {"2017": "the office of 2017", "2018": "the cloud of 2018", "own": "my own network"}
-ALLOWED = 1  # false alert of a model in all networks together
 
 
 def read(name):
     return json.loads((ROOT / name).read_text(encoding="utf-8"))
+
+
+NETWORKS = {"2017": "the office of 2017", "2018": "the cloud of 2018", "own": "my own network"}
+RIVALS = "2017", "2018", "prague, without 2017", "prague, without 2018"  # where the models compete
+FOREST, THRESHOLD = "Random forest", str(read("model/card.json")["threshold"])
 
 
 def write(name, tables):
@@ -44,15 +47,20 @@ def count(result):
 
 
 def threshold_of(results, model):
-    """The lowest threshold with hardly any false alert, or the highest one if there is none like that.
+    """The forest has the threshold of the detector. The others get the lowest one that makes no more work.
 
-    My own network doesn't count here. A model that only knows the public ones can't cope with it at all.
+    What makes work is a false alert about something new, because a person has to judge each thing only
+    once. My own network doesn't count here. Without it in the training, no model can cope with it.
     """
-    others = [network for network in results if network not in ("own", "prague, without own")]
-    for threshold in results["2017"][model]:
-        if sum(results[network][model][threshold]["false"] for network in others) <= ALLOWED:
-            return threshold
-    return threshold
+
+    def work(model, threshold):
+        return sum(results[network][model][threshold]["things"] for network in RIVALS)
+
+    if model == FOREST:
+        return THRESHOLD
+    enough = work(FOREST, THRESHOLD)
+    thresholds = list(results["2017"][model])
+    return next((threshold for threshold in thresholds if work(model, threshold) <= enough), thresholds[-1])
 
 
 def share(pair):
@@ -69,10 +77,14 @@ def compare_models(results):
         rows.append([f"Attacks noticed in {NETWORKS[network]}", *cells])
     rows.append(["Real attackers noticed there", *("{} of {}".format(*chosen[m]["2018"]["strangers"]) for m in models)])
     for title, networks in (
-        ("False alerts in both", ("2017", "2018")),
-        ("False alerts in Prague", ("prague, without 2017", "prague, without 2018")),
+        ("False alerts in both", RIVALS[:2]),
+        ("False alerts in Prague", RIVALS[2:]),
     ):
-        rows.append([title, *(sum(chosen[model][network]["false"] for network in networks) for model in models)])
+        cells = []
+        for model in models:
+            false, things = (sum(chosen[model][network][what] for network in networks) for what in ("false", "things"))
+            cells.append(f"{false}, about {things} {'thing' if things == 1 else 'things'}" if false else "0")
+        rows.append([title, *cells])
     return table(["", *models], rows)
 
 

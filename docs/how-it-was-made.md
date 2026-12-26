@@ -80,7 +80,7 @@ I recorded the ordinary day and the five attacks a second time while the detecto
 | Ordinary day | 0 | |
 | 1. Port scan | 5 | Suspicious calls to a few of the 10,000 ports, for example MySQL |
 | 2. Attack on the website | 14 | Somebody asks for `.htpasswd`, `phpinfo` and other names that attackers look for |
-| 3. Password guessing | 2 | Many SSH connections in a short time, made with a library that attack tools use |
+| 3. Password guessing | 3 | Many SSH connections in a short time, made with a library that attack tools use |
 | 4. Remote control | 25 | One for each call, because `curl` called an address without a name |
 | 5. Denial of service | 0 | |
 

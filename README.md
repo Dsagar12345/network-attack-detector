@@ -16,12 +16,12 @@ It is the counterpart to my [Active Directory lab](https://github.com/Dsagar1234
 | Attack | Caught | Alert after | What the alert said |
 | --- | --- | ---: | --- |
 | 1. Port scan | yes | 2 s | 10.20.0.30 tried 10,000 ports of 10.20.0.10 in less than a second. 10,000 of 10,000 calls got no data back. |
-| 2. Attack on the website | yes | 1 s | 10.20.0.30 sent about 4,615 requests to port 80 (web) of 10.20.0.10 in less than a second, over 57 connections. |
-| 3. Password guessing | yes | 20 s | 10.20.0.30 called port 22 (SSH) of 10.20.0.10 13 times in 54 s. |
+| 2. Attack on the website | yes | 2 s | 10.20.0.30 sent about 4,605 requests to port 80 (web) of 10.20.0.10 in less than a second, over 52 connections. |
+| 3. Password guessing | yes | 25 s | 10.20.0.30 called port 22 (SSH) of 10.20.0.10 13 times in 54 s. |
 | 4. Remote control | yes | 13 s | 10.20.0.10 keeps calling 10.20.0.30, port 8000: 25 times in 2 min. |
-| 5. Denial of service | yes | 23 s | 10.20.0.30 called port 80 (web) of 10.20.0.10 1,017 times in 91 s. 542 of these calls got no data back. |
+| 5. Denial of service | yes | 22 s | 10.20.0.30 called port 80 (web) of 10.20.0.10 881 times in 91 s. 565 of these calls got no data back. |
 
-The ordinary work at the office raised no alerts. In total, the sensor saw 12,151 connections (62,413 packets, 158 MB). Measured on 26 December 2026.
+The ordinary work at the office raised no alerts. In total, the sensor saw 12,148 connections (63,076 packets, 159 MB). Measured on 26 December 2026.
 <!-- end results -->
 
 "Alert after" counts from the start of the attack. The lab's attacks weren't in the training. The model learned from other tools or other settings, in other networks.
@@ -42,7 +42,7 @@ flowchart LR
     alerts --> splunk["<b>Splunk</b>"]
 ```
 
-1. **The meter** puts the packets of each connection together, and notes for each one how big it was, when it came and who sent it. It is written in plain Python, and it still manages <!-- speed --> on one processor core.
+1. **The meter** puts the packets of each connection together, and notes for each one how big it was, when it came and who sent it. It is written in plain Python, and it still goes through more than 500,000 packets a second on one processor core.
 2. **41 numbers** describe a connection, for example how much the packet sizes vary. 11 of them are about what happened around it: how many computers did the same address call in the last minute? How regular are its calls? The model gets no address, no port and no time of day, because it would only learn those of the training data by heart.
 3. **A random forest** says which kind of attack this is, or that it is harmless. It is an old and simple kind of model, and [it beat the two neural networks](#which-model-is-the-best).
 4. **An alert** needs three suspicious connections within ten minutes. Everything that follows goes into the same alert, so an attack with 60,000 connections is one alert and not 60,000.
@@ -65,7 +65,7 @@ I asked something else: how good is a model in a network that it has never seen?
 - **Real attackers were labelled as harmless.** The computers in the recordings of 2018 could be reached from the whole internet. In nine days, 223 addresses tried to sign in to their Remote Desktop 665,286 times. The labels say nothing about it, so a model that believes them learns to ignore it. Mine noticed 17 of 398 such visits. Now it also learns from these attackers. Of 125 visits by others, whom it has never seen, it notices 123.
 - **The public datasets aren't enough.** They have almost no harmless visitors from outside, so a model that only knows them takes visitors for attackers. In my own network, the forest found a third of all harmless connections suspicious, and the neural networks found about 80% of them suspicious. That is why I built and recorded a third network, with ordinary visitors, monitoring and backups.
 - **A model learns every mistake in its data.** At first, all harmless visitors in my network sent questions of about 150 bytes, and only the attack tools sent shorter ones. So the model learned that a short question is an attack. [How it was made](docs/how-it-was-made.md) has more mistakes like this, and how I found them.
-- **Rules and models see different things.** [Suricata](https://suricata.io) is the best-known free detector, and it works with rules. With 52,874 of them, it raised 46 alerts about four of the five attacks, and none on the ordinary day. It missed the denial of service. It reads the messages, so it can say which page was attacked. But if the messages are encrypted, it can't do that. A company should have both.
+- **Rules and models see different things.** [Suricata](https://suricata.io) is the best-known free detector, and it works with rules. With 52,874 of them, it raised 47 alerts about four of the five attacks, and none on the ordinary day. It missed the denial of service. It reads the messages, so it can say which page was attacked. But if the messages are encrypted, it can't do that. A company should have both.
 - **The model's program called home.** ONNX Runtime, which runs the model, [sends usage data to Microsoft](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) by default. A sensor that watches a private network shouldn't call anybody. So this is off, and a test checks it.
 
 ## Run it
@@ -122,7 +122,7 @@ Only watch networks that are yours, or where you have permission. Nobody's messa
 - **"address already in use" or "port is already allocated".** Something else uses port 8090. Change the first 8090 in [docker-compose.yml](docker-compose.yml) to another number.
 - **An attack raises no alert.** If the same attack was less than ten minutes ago, it was added to the old alert. The page shows it there.
 - **The page says that packets were lost.** The computer is too slow for this network, or busy with something else. The detector doesn't see everything then.
-- **There is an alert for something harmless.** Open the alert and choose "It is harmless". The detector remembers that, and doesn't ask you about the same thing again.
+- **There is an alert for something harmless.** Open the alert and choose "It is harmless". The detector remembers that, and doesn't ask you about the same thing again. For remote control, that goes for every computer that calls the same service.
 
 ## What is in the repo
 
