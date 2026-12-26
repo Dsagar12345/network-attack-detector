@@ -1,15 +1,82 @@
-# The five kinds of attack
+# The kinds of attack
 
 This page explains what each kind of attack looks like on the network, what can fool the detector, and what to do first when it raises an alert.
 
+The rules find the first five kinds, and the model the other five.
+
+- [Attack on a known weakness](#attack-on-a-known-weakness), [known malware](#known-malware), [phishing](#phishing), [dangerous website](#dangerous-website), [call to a known bad address](#call-to-a-known-bad-address)
+- [Port scan](#port-scan), [attack on a website](#attack-on-a-website), [password guessing](#password-guessing), [remote control](#remote-control), [denial of service](#denial-of-service)
+
+The page says which alerts to look at first. "Look at it now" means that an attack has worked, that somebody may be inside already, or that a server may be down. "It can wait" means that the server has refused every attack. Everything else should be looked at on the same day.
+
+## What the rules find
+
+A rule knows what an attack looks like, word for word. So one connection is enough for an alert. But the rules can only read what isn't encrypted. [rules.md](rules.md) explains them.
+
+### Attack on a known weakness
+
+**The attack.** Send a request that uses a mistake in a program. Such a mistake has a number, like CVE-2021-44228, and a program for the attack is often on the internet a few days later. ([T1190](https://attack.mitre.org/techniques/T1190/))
+
+**What the rules look at.** Which page is asked for, and whether there is a trick in the request that belongs to this weakness. Then they read what the server answers.
+
+**False alarms.** Companies that search the whole internet for weak servers, some of them with good intentions. The alert is right, but it isn't urgent. A security test of your own looks the same.
+
+**What it misses.** Attacks on encrypted websites, if the sensor sits in front of the server that decrypts them. Weaknesses that nobody has written a rule for.
+
+**If it fires**
+
+1. Read what the server answered. If the alert says that the attack worked, disconnect the server now, and look for new files, programs and users.
+2. If it is unclear, find out whether the server has this program, and in which version.
+3. Install the update that closes the weakness, even if the attack failed this time.
+
+### Known malware
+
+**The attack.** A program that somebody has already examined, and that talks in a way that only it does. ([T1071](https://attack.mitre.org/techniques/T1071/))
+
+**What the rules look at.** The words that this malware uses to report to its owner, the certificate of its owner's server, or the way in which it encrypts. These rules come from the community, so [get them first](../README.md#run-it).
+
+**False alarms.** Rare, because the community marks which rules are sure. A researcher who examines malware on purpose raises them too.
+
+**If it fires**
+
+1. Disconnect the computer from the network, but don't switch it off. What is in its memory is evidence.
+2. Look for others that talk with the same address.
+3. Change the passwords of everybody who has used this computer.
+
+### Phishing
+
+**The attack.** A page that looks like the sign-in of a bank or of Microsoft, and that keeps the password. ([T1566](https://attack.mitre.org/techniques/T1566/))
+
+**If it fires.** Ask the person whether they typed in a password. If they did, change it now, and look for sign-ins with it from elsewhere.
+
+### Dangerous website
+
+**The attack.** A page that attacks the browser of whoever opens it. ([T1189](https://attack.mitre.org/techniques/T1189/))
+
+**False alarms.** Pages with a lot of hidden JavaScript look similar. So only rules that the community is very sure about raise an alert here.
+
+**If it fires.** Ask the person what they opened, and whether they installed something. Update the browser.
+
+### Call to a known bad address
+
+**The attack.** A computer calls an address that is known for controlling malware.
+
+**What the rules look at.** Only the address. So this works for encrypted connections too.
+
+**False alarms.** An address can belong to somebody else a week later. That is why the lists have to be new.
+
+**If it fires.** Find out which program made the call. If nobody knows it, disconnect the computer.
+
+## What the model finds
+
 The model never sees what is inside a packet. It sees how big the packets are, who sent them, how they are spread over time, and what else the same computer did in the last ten minutes. That has a good and a bad side:
 
-- It works for encrypted connections too, and nobody's messages are read.
+- It works for encrypted connections too.
 - An attack that hides in a single, ordinary-looking connection stays hidden.
 
 An alert needs at least three suspicious connections within ten minutes. Everything that follows is added to the same alert, until nothing happens for ten minutes.
 
-## Port scan
+### Port scan
 
 **The attack.** Knock on every door of a computer, or on one door of every computer, to see which ones open. It is harmless by itself, but almost every break-in starts with it. ([T1046](https://attack.mitre.org/techniques/T1046/))
 
@@ -27,7 +94,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 2. Ask whether anybody is checking the network on purpose.
 3. Look at the ports that answered. Does each of them have to be open?
 
-## Attack on a website
+### Attack on a website
 
 **The attack.** Search a website for forgotten pages, or type things into its forms that it doesn't expect, like a piece of a database query. ([T1190](https://attack.mitre.org/techniques/T1190/), [T1595.003](https://attack.mitre.org/techniques/T1595/003/))
 
@@ -37,7 +104,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 
 **False alarms.** A search engine that reads the whole website, or a program that asks an API a few hundred times.
 
-**What it misses.** Everything that depends on the content. One single request with a database query in it looks like any other request. This is the detector's weakest kind, and a web application firewall or the web server's log knows more.
+**What it misses.** Everything that depends on the content. One single request with a database query in it looks like any other request. This is the model's weakest kind. The rules help if the weakness is known, and a web application firewall or the web server's log knows more.
 
 **If it fires**
 
@@ -45,7 +112,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 2. If a page answered that shouldn't exist, remove it.
 3. If something was typed into a form, check whether the program behind it can handle that.
 
-## Password guessing
+### Password guessing
 
 **The attack.** Try one password after the other. ([T1110](https://attack.mitre.org/techniques/T1110/))
 
@@ -63,7 +130,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 2. Block the address.
 3. Find out whether this service has to be reachable from there at all, and whether it could ask for a key or a second factor.
 
-## Remote control
+### Remote control
 
 **The attack.** A program on an infected computer asks another computer for orders, again and again. ([T1071](https://attack.mitre.org/techniques/T1071/))
 
@@ -81,7 +148,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 2. Find the program that makes the calls.
 3. Search the whole network for others that call the same address.
 
-## Denial of service
+### Denial of service
 
 **The attack.** Keep a server so busy that nobody else gets an answer. Either with very many requests, or with a few hundred that never end. ([T1499](https://attack.mitre.org/techniques/T1499/))
 

@@ -2,6 +2,8 @@
 
 The detector is simple now, but it didn't start that way. This page is about what didn't work, and what changed because of it. The numbers here are from those earlier versions. The current ones are in the [README](../README.md) and in [model.md](model.md).
 
+It is about the model, which came first. [rules.md](rules.md#what-went-wrong) says the same about the rules.
+
 ## Why not just take the ready-made files?
 
 CICIDS2017 is the dataset that most projects use. It comes as a table with about 80 numbers for each connection, and many people report 99% on it. I started from the recorded packets instead, all 52 GB of them, for three reasons:
@@ -98,3 +100,5 @@ I recorded the ordinary day and the five attacks a second time while the detecto
 | 5. Denial of service | 0 | |
 
 A professional would switch off some rules, change others and add their own, so this isn't the best that Suricata can do.
+
+Neither of the two saw everything. So the next step was to give this detector rules as well.
