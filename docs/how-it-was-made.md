@@ -74,7 +74,7 @@ A model that is right for 99.99% of all connections still raises 40 false alarms
 
 ## Passing by luck
 
-The detector had caught all five attacks every time that I ran them. When it was finished, I did everything once more from a fresh copy, and the attack on the website raised no alert. My report still said "caught", because one more connection had joined the older alert about the port scan. So the first mistake was in the report. Now an alert only counts if it began with the attack, or if it is of the right kind, and a test checks that.
+I thought that the detector was finished, because it had caught all five attacks several times. Then I did everything once more from a fresh copy, and the attack on the website raised no alert. My report still said "caught", because one more connection had joined the older alert about the port scan. So the first mistake was in the report. Now an alert only counts if it began with the attack, or if it is of the right kind, and a test checks that.
 
 Then I repeated these two attacks and looked at the scores. The connections of the website attack got between 0.73 and 0.84, and an alert needs 0.8. So it was luck when it was caught. And without the port scan a few seconds before, the same attack got 0.92, and was caught every time.
 
