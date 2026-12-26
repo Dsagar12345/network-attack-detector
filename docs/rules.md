@@ -90,6 +90,8 @@ The real Suricata also reads my rules. It raises the same alerts for all attacks
 
 **Do they work in the lab?** Attack 6 tries five weaknesses on the lab's website, which has none of them. Then it finds an Apache from 2021 that somebody forgot, and there, one of them works. The alert says which one. In the end, it uses the same weakness without showing anything in the answer. The server fetches a file from the attacker instead, and the alert says that too.
 
+**Does it notice when a real worm gets in?** Researchers at the Czech Technical University in Prague [recorded](https://mcfp.felk.cvut.cz/publicDatasets/) how the worms WannaCry and NotPetya went from one Windows computer to the next, seven times. Once, they also gave WannaCry a computer that it can't infect. The answers look the same every time. But a new victim attacks others in turn, and the first computer is one of them. With the community's rules, the alert says for six of the seven that the attack worked. In the seventh, the worm switched itself off before it attacked anybody, so the alert says that it isn't clear. It says the same about the attack that failed.
+
 ## Somebody who knows this detector
 
 A detector reads what attackers send, so it is a target itself. In 1998, [Ptacek and Newsham](https://apps.dtic.mil/sti/citations/ADA391565) showed how to hide from one, and how to stop one. After everything else worked, I tried their tricks and some others on my detector.
