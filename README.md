@@ -49,15 +49,22 @@ flowchart LR
 
 The page shows for each alert what happened, which numbers made the model suspicious, and what to do first. [docs/attacks.md](docs/attacks.md) explains the five kinds of attack, and what the detector misses.
 
+Other programs get the alerts from `/api/alerts`. `/metrics` is for Prometheus, and `/health` says whether the sensor is still alive. The sensor has only one right, which is to read packets, and nothing can connect to it.
+
 ## Which model is the best?
 
 Most projects like this one report 99%, and on data like their own, that is easy. A flood has thousands of connections that are almost the same, so if some of them are in the training and others in the test, the model already knows the answers.
 
-I asked something else: how good is a model in a network that it has never seen? Each model learned from a network that I built and recorded, and from one of two public ones: an office from 2017, and a company in the cloud from 2018. Then it watched the other one, and also people in Prague who do nothing wrong.
+I asked something else: how good is a model in a network that it has never seen? Each model learned from a network that I built and recorded, and from one of two public ones: an office from 2017, and a company in the cloud from 2018. Then it watched the other one, which is five or nine days of recordings, and also people in Prague who do nothing wrong.
 
 The answer depends on how many mistakes it may make. So this is how many of the attacks each model noticed, if it may report no harmless thing at all, up to 10 or up to 100 in all these networks together:
 
 <!-- models -->
+| Harmless things that it may report | Random forest | Dense network (DNN) | 1D-CNN |
+| --- | ---: | ---: | ---: |
+| none | 19 of 32 | 6 of 32 | 16 of 32 |
+| up to 10 | 22 of 32 | 23 of 32 | 19 of 32 |
+| up to 100 | 23 of 32 | 23 of 32 | 22 of 32 |
 <!-- end models -->
 
 If it may make no mistakes, the forest is the best. If it may make a few, the dense network is as good, but only with exactly the right threshold. With 0.995 it noticed 23 attacks, and with 0.998 only 14. In a new network, nobody can tell which one is right. The forest doesn't need such luck, so the detector uses it.
@@ -69,7 +76,8 @@ None of them is good enough for a network that it doesn't know, because a third 
 - **Real attackers were labelled as harmless.** The computers in the recordings of 2018 could be reached from the whole internet. In nine days, 223 addresses tried to sign in to their Remote Desktop 665,286 times. The labels say nothing about it, so a model that believes them learns to ignore it. Mine noticed 17 of 398 such visits. Now it also learns from these attackers. Of 125 visits by others, whom it has never seen, it notices 123.
 - **The public datasets aren't enough.** They have almost no harmless visitors from outside, so a model that only knows them takes visitors for attackers. In my own network, the forest found a third of all harmless connections suspicious, and the dense network half of them. That is why I built and recorded a third network, with ordinary visitors, monitoring and backups.
 - **A model learns every mistake in its data.** At first, all harmless visitors in my network sent questions of about 150 bytes, and only the attack tools sent shorter ones. So the model learned that a short question is an attack. [How it was made](docs/how-it-was-made.md) has more mistakes like this, and how I found them.
-- **Rules and models see different things.** [Suricata](https://suricata.io) is the best-known free detector, and it works with rules. With 52,874 of them, it raised 47 alerts about four of the five attacks, and none on the ordinary day. It missed the denial of service. It reads the messages, so it can say which page was attacked. But if the messages are encrypted, it can't do that. A company should have both.
+- **One good run proves nothing.** The detector caught all five attacks in every run, until one in which the attack on the website went unnoticed. It had come a few seconds after the port scan, and the model had never seen an attacker who does two things in a row. So I gave it one to learn from. Then I recorded ten rounds in random order and with random pauses, six of them while the office was at work. All 50 attacks raised an alert of their own within 24 seconds, and nothing else did.
+- **Rules and models see different things.** [Suricata](https://suricata.io) is one of the best-known free detectors, and it works with rules. With 52,874 of them, it raised 47 alerts about four of the five attacks, and none on the ordinary day. It missed the denial of service. It reads the messages, so it can say which page was attacked. But if the messages are encrypted, it can't do that. A company should have both.
 - **The model's program called home.** ONNX Runtime, which runs the model, [sends usage data to Microsoft](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) by default. A sensor that watches a private network shouldn't call anybody. So this is off, and a test checks it.
 
 ## Run it
@@ -139,12 +147,12 @@ Only watch networks that are yours, or where you have permission. Nobody's messa
 | [tests](tests) | Recordings of the lab, and what the detector should say about them |
 | [docs](docs) | [The five kinds of attack](docs/attacks.md), [the model](docs/model.md) and [how it was made](docs/how-it-was-made.md) |
 
-To run the tests: `pip install -r requirements-tests.txt` and `python -m pytest`. GitHub runs them after every change, and once a week it starts the whole lab and runs all five attacks.
+To run the tests: `pip install -r requirements.txt`, then `pip install -r requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, and once a week it starts the whole lab and runs all five attacks.
 
 ## Limits
 
 - **It only notices what looks unusual from outside.** A single request that breaks into a website looks like any other request, so it stays unnoticed. So does Heartbleed, which is one of the attacks in the test.
-- **It misses patient attackers.** Less than three suspicious connections in ten minutes never raise an alert.
+- **It misses patient attackers.** Fewer than three suspicious connections in ten minutes never raise an alert.
 - **A lone monitoring program looks like a bot.** If it is the only one to call a service every few seconds, it may raise an alert. Tell the detector once that it is harmless.
 - **Your network may be too different.** The model has learned from three networks, and yours is a fourth one. The page shows how often the model is unsure, and warns you if that is too often.
 - **It has never run in a real company.** I tested it in this lab and on recordings, some of them eight years old or more.

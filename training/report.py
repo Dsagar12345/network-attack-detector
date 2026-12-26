@@ -71,6 +71,10 @@ def with_so_many_mistakes(results):
     return table(["Harmless things that it may report", *models], rows)
 
 
+def alerts(many):
+    return {0: "no alert", 1: "one alert"}.get(many, f"{many} alerts")
+
+
 def share(pair):
     return f"{pair[0] / pair[1]:.0%}"
 
@@ -111,14 +115,17 @@ def test_of(card):
     for kind, about in KINDS.items():
         attacks = [seen for seen in test["attacks"].values() if seen["kind"] == kind]
         connections, found = sum(seen["connections"] for seen in attacks), sum(seen["found"] for seen in attacks)
-        alerts = sum(seen["alert"] for seen in attacks)
-        rows.append([about.name, f"{alerts} of {len(attacks)}", f"{connections:,}", f"{found / connections:.1%}"])
+        noticed = sum(seen["alert"] for seen in attacks)
+        rows.append([about.name, f"{noticed} of {len(attacks)}", f"{connections:,}", f"{found / connections:.1%}"])
     harmless, strangers = test["harmless"], test["strangers"]
+    missed = ["{1} ({0})".format(*name.split(": ", 1)) for name, seen in test["attacks"].items() if not seen["alert"]]
     return [
         *table(["Kind", "Attacks with an alert", "Their connections", "Found"], rows),
         "",
+        f"These attacks raised no alert: {', '.join(missed)}.",
+        "",
         f"Of {harmless['connections']:,} harmless connections, {harmless['suspicious']} looked suspicious. "
-        f"They raised {harmless['false alerts'] or 'no'} alerts.",
+        f"They raised {alerts(harmless['false alerts'])}.",
         "",
         f"The {strangers['addresses']} real attackers in the test came back on several days, so there were "
         f"{strangers['visits']} chances to notice one. The detector noticed {strangers['noticed']}.",

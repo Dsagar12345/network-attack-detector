@@ -25,6 +25,16 @@ The file is [model/detector.onnx](../model). ONNX is a format for models that ca
 These are the ones that help the model most. A share of 10% means that a tenth of what the trees learned comes from this number:
 
 <!-- importance -->
+| Number | Share |
+| --- | ---: |
+| Calls still open | 10% |
+| Services called | 10% |
+| Calls to this service | 8% |
+| All calls to this service | 6% |
+| Bytes from source | 5% |
+| Calls in a row | 5% |
+| Packet size from target | 5% |
+| Same as the calls before | 4% |
 <!-- end importance -->
 
 [detector/features.py](../detector/features.py) has them all.
@@ -57,6 +67,19 @@ I looked into nine of the recordings. Some of these addresses try one user name 
 The last 30% of every attack, and 30% of the harmless traffic, were kept out of the training. Neighbours among the real attackers are either all in the training or all in the test.
 
 <!-- test -->
+| Kind | Attacks with an alert | Their connections | Found |
+| --- | ---: | ---: | ---: |
+| Port scan | 14 of 14 | 110,086 | 97.8% |
+| Password guessing | 18 of 18 | 247,608 | 99.9% |
+| Denial of service | 17 of 17 | 223,726 | 99.5% |
+| Attack on a website | 18 of 19 | 1,490 | 96.5% |
+| Remote control | 24 of 25 | 44,443 | 99.7% |
+
+These attacks raised no alert: Heartbleed (2017 Wednesday), SQL injection (2018 Friday-23-02-2018), bot 10.30.0.226 (own lab).
+
+Of 1,704,352 harmless connections, 8 looked suspicious. They raised one alert.
+
+The 66 real attackers in the test came back on several days, so there were 125 chances to notice one. The detector noticed 123.
 <!-- end test -->
 
 ### In a network that it has never seen
@@ -66,17 +89,30 @@ This is the harder question, and the one that matters. So I trained each model o
 Each model has its own threshold here: the lowest one at which it reports at most ten harmless things in all of these networks together. A thing is what a person has to judge once, for example "this computer calls that service". It can raise many alerts. The [README](../README.md#which-model-is-the-best) also shows what happens with none and with 100.
 
 <!-- networks -->
+|  | Random forest | Dense network (DNN) | 1D-CNN | Random forest, each connection on its own |
+| --- | ---: | ---: | ---: | ---: |
+| Threshold | 0.8 | 0.995 | 0.998 | 0.998 |
+| Attacks noticed in the office of 2017 | 13 of 15 | 13 of 15 | 12 of 15 | 3 of 15 |
+| Attacks noticed in the cloud of 2018 | 9 of 17 | 10 of 17 | 7 of 17 | 4 of 17 |
+| Real attackers noticed there | 0 of 398 | 31 of 398 | 2 of 398 | 0 of 398 |
+| False alerts in both | 193, about 3 things | 9, about 8 things | 3, about 3 things | 0 |
+| False alerts in Prague | 0 | 0 | 1, about 1 thing | 3, about 2 things |
 <!-- end networks -->
 
-The 193 false alerts of the forest are a good example. They are about only three things, and 191 of them are about the same one: 169.254.169.254, the address where every computer in Amazon's cloud asks for its settings, again and again. To a model that has never seen a cloud, this looks like remote control.
+The 193 false alerts of the forest show why I count things. 191 of them are about the same one: 169.254.169.254, the address where every computer in Amazon's cloud asks for its settings, again and again. To a model that has never seen a cloud, this looks like remote control. Somebody has to say once that it is harmless.
 
 "Each connection on its own" is the forest without the 11 numbers about what happened around a connection. It is almost useless, so these numbers are the most important part of the detector.
 
-I made this comparison before the last change to the training data, the attacker who does everything.
+I made this comparison before the last change to the training data, which added the attacker who does everything.
 
 Then I turned it around: the models learned only from the two public networks, and watched mine. With the same thresholds as above:
 
 <!-- public -->
+|  | Random forest | Dense network (DNN) | 1D-CNN | Random forest, each connection on its own |
+| --- | ---: | ---: | ---: | ---: |
+| Harmless connections that look suspicious | 34% | 48% | 0% | 0% |
+| False alerts in 30 minutes | 14 | 30 | 3 | 0 |
+| Attacks noticed | 70 of 154 | 119 of 154 | 19 of 154 | 0 of 154 |
 <!-- end public -->
 
 No model is any good here. The first two take harmless visitors for attackers, because the public networks have almost no visitors from outside. The other two notice almost nothing. That is why the detector has learned from my network too. It also means that the detector can fail in a network that is very different from all three.
@@ -86,6 +122,13 @@ No model is any good here. The first two take harmless visitors for attackers, b
 What if somebody attacks in a way that wasn't in the training at all? I left out one kind of attack at a time, and let the model watch it.
 
 <!-- unknown -->
+| Kind that was left out | Noticed anyway |
+| --- | ---: |
+| Port scan | 0 of 46 |
+| Password guessing | 1 of 37 |
+| Denial of service | 10 of 36 |
+| Attack on a website | 6 of 50 |
+| Remote control | 0 of 25 |
 <!-- end unknown -->
 
 So don't count on it for something new. It finds what is similar to what it knows.
@@ -95,6 +138,10 @@ So don't count on it for something new. It finds what is similar to what it know
 Networks change, and yours isn't one of those that the model learned from. So the page shows how many harmless connections the model is unsure about, which means a score between 0.3 and 0.8. In the test above, that is almost none:
 
 <!-- unsure -->
+|  | Harmless connections | Unsure | False alerts |
+| --- | ---: | ---: | ---: |
+| The networks from the training | 1,704,352 | 0.30% | 1 |
+| Prague, which the model has never seen | 551,149 | 0.46% | 0 |
 <!-- end unsure -->
 
 From 2% on, the page warns you. Then the model doesn't know networks like yours, and you should expect false alarms and missed attacks.
@@ -102,6 +149,7 @@ From 2% on, the page warns you. Then the model doesn't know networks like yours,
 ## Train it again
 
 ```
+pip install -r requirements.txt
 pip install -r requirements-training.txt
 python -m training.dataset 2017 Monday          # and so on, five days
 python -m training.dataset 2018 Friday-16-02-2018    # and so on, nine days

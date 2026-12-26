@@ -80,7 +80,9 @@ Then I repeated these two attacks and looked at the scores. The connections of t
 
 In my training network, every kind of attack has its own computer. So the model had never seen anybody who scans a server and then attacks its website, which is what most attackers do. I didn't need a new recording for that. The training now also reads the old one as if one computer did everything that the four attackers do. After that, the website attack got 0.95.
 
-One run had been too little to notice this, so I recorded FILLROUNDS rounds of all five attacks, in random order and with random pauses. They found another mistake. If the website attack came soon after the denial of service, it was added to that alert, because of a rule for the leftovers of a flood. Now that rule only takes connections that began during the flood. FILLRESULT
+One run had been too little to notice this, so I recorded ten rounds of all five attacks, in random order and with random pauses. They found another mistake. If the website attack came soon after the denial of service, it was added to that alert, because of a rule for the leftovers of a flood. Now that rule only takes connections that began during the flood.
+
+With both changes, each of the 50 attacks raised its own alert within 24 seconds. In six of the rounds, the office was at work at the same time, and it raised none. The tests now also play the recordings four times slower and four times faster, because other computers aren't as fast as mine.
 
 ## Compared with Suricata
 
