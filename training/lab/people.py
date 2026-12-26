@@ -6,7 +6,6 @@ people.py --one-address     60 people behind one address, as in an office
 
 import argparse
 import asyncio
-import os
 import random
 import struct
 import subprocess
@@ -32,6 +31,13 @@ def go_far_away(far=True):
     for place in ("10.30.0.10/31", "10.30.0.250/32"):
         way = ["replace", place, "via", "10.30.0.2"] if far else ["delete", place]
         subprocess.run(["ip", "route", *way], check=far, stderr=subprocess.DEVNULL)
+
+
+async def move_around():
+    """Every few minutes, the computers in this container are somewhere else: close to the servers, or far away."""
+    while True:
+        go_far_away(random.random() < 0.5)
+        await asyncio.sleep(random.uniform(120, 300))
 
 
 async def get(session, url, seen=None):
@@ -113,13 +119,12 @@ async def person(address, until):
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--one-address", action="store_true")
-    parser.add_argument("--minutes", type=float, default=25)
+    parser.add_argument("--minutes", type=float, default=30)
     args = parser.parse_args()
     addresses = ["10.30.0.50"] * 60 if args.one_address else own_addresses(101, 30)
-    if os.environ.get("FAR"):
-        go_far_away()
-    until = time.time() + 60 * args.minutes
+    until, moving = time.time() + 60 * args.minutes, asyncio.ensure_future(move_around())
     await asyncio.gather(*(person(address, until) for address in addresses))
+    moving.cancel()
 
 
 if __name__ == "__main__":

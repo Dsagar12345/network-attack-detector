@@ -6,7 +6,6 @@ attack the two servers next to it.
 """
 
 import json
-import os
 import random
 import subprocess
 import sys
@@ -14,7 +13,7 @@ import time
 
 from people import go_far_away
 
-MINUTES = 25
+MINUTES = 30
 A, B = "10.30.0.10", "10.30.0.11"
 WORDS = "/usr/share/dirb/wordlists/common.txt"
 SCANS = [
@@ -90,7 +89,7 @@ FAMILIES = {"scan": (SCANS, 60, 25), "guessing": (GUESSES, 75, 10), "dos": (FLOO
 def main():
     family = sys.argv[1]
     attacks, longest, pause = FAMILIES[family]
-    random.seed(family + os.environ.get("FAR", ""))
+    random.seed(family)
     words = [
         f"{word}{number}"
         for word in ("summer", "winter", "admin", "password", "delhi", "welcome", "qwerty")
@@ -104,8 +103,7 @@ def main():
         turn = turn or random.sample(attacks, len(attacks))
         command = turn.pop().replace("{t}", random.choice((A, B)))
         seconds = longest if not command.startswith(("slowhttptest", "slowloris")) else 80
-        if os.environ.get("FAR"):
-            go_far_away(random.random() < 0.75)
+        go_far_away(random.random() < 0.5)
         begin = time.time()
         subprocess.run(
             ["timeout", "-k", "3", str(seconds), "sh", "-c", command],

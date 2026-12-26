@@ -2,7 +2,7 @@
 
     python -m training.dataset 2017 Tuesday                 one day, straight from the internet
     python -m training.dataset 2018 Friday-16-02-2018
-    python -m training.dataset own near --recordings folder what training/lab/record.sh has recorded
+    python -m training.dataset own lab --recordings folder  what training/lab/record.sh has recorded
     python -m training.dataset prague all                   only harmless traffic, only for the exam
 
 The times and addresses of the attacks of 2017 and 2018 are in attacks.csv. They come from Liu,
@@ -191,11 +191,14 @@ def everybody_alone(packets):
     """The packets of each computer of my own network, as if it had the servers for itself: {place: packets}
 
     There, many people use the same servers at the same time. In a quiet network, a server may have a
-    single visitor, and without this, the model would find that suspicious. The floods are too big for
-    the memory, so main() reads them on their own.
+    single visitor, and without this, the model would find that suspicious.
+
+    Two are missing. The floods from 203 are too big for the memory, so main() reads them on its own.
+    And 61 to 65 are the monitoring programs. Somebody who calls a service every few seconds, which
+    nobody else uses, looks exactly like a bot. Then it is right to raise an alert and let a person decide.
     """
     servers = {socket.inet_aton(f"10.30.0.{last}") for last in (10, 11, 250)}
-    others = {socket.inet_aton(f"10.30.0.{last}") for last in (2, 203)}
+    others = {socket.inet_aton(f"10.30.0.{last}") for last in (2, 203, 61, 62, 63, 64, 65)}
     places = collections.defaultdict(list)
     for packet in packets:
         source, target = packet[1][26:30], packet[1][30:34]

@@ -1,14 +1,13 @@
 """Harmless programs. They are as regular as a bot, or as fast as a small attack, and that's why they are here."""
 
 import asyncio
-import os
 import random
 import time
 
 import aiohttp
-from people import FAILURES, SERVERS, get, go_far_away, own_addresses
+from people import FAILURES, SERVERS, get, move_around, own_addresses
 
-MINUTES = 25
+MINUTES = 30
 PASSWORD = "{0}-Tr4in!ng-2026".format
 
 
@@ -216,8 +215,6 @@ async def colleague(address):
 
 
 async def main():
-    if os.environ.get("FAR"):
-        go_far_away()
     own = iter(own_addresses(61, 20))
     jobs = [
         monitoring(next(own), 10),
@@ -237,6 +234,7 @@ async def main():
         video_call(next(own), 5201),
         video_call(next(own), 5202),
         colleague(next(own)),
+        move_around(),
     ]
     await asyncio.wait([asyncio.ensure_future(job) for job in jobs], timeout=60 * MINUTES)
 

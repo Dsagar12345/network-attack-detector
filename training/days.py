@@ -22,7 +22,7 @@ DAYS = {
         "Thursday-01-03-2018",
         "Friday-02-03-2018",
     ],
-    "own": ["near", "far"],
+    "own": ["lab"],
 }
 PRAGUE = "prague", "all"  # harmless, and only for the exam
 UNIVERSITY = b"131.202."  # New Brunswick, where the recordings of 2018 were made

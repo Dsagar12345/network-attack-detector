@@ -1,12 +1,10 @@
-# A network that only exists to record training data. record.sh starts it, once with everybody
-# close together, and once with everybody far away from the servers (FAR=yes).
+# A network that only exists to record training data. record.sh starts it.
 name: training-lab
 
 x-client: &client
   image: training-lab-clients
   init: true
   cap_add: [NET_ADMIN, NET_RAW]
-  environment: [FAR]
   volumes: [".:/train:ro", "/tmp/training-lab:/log"]
   depends_on: [server-a, server-b]
 
