@@ -21,10 +21,9 @@ RIVALS = "2017", "2018", "prague, without 2017", "prague, without 2018"  # where
 ALONE = "Random forest, each connection on its own"
 
 
-def write(name, tables):
-    """Replaces what is between <!-- name --> and <!-- end name -->."""
-    file = ROOT / name
-    text = file.read_text(encoding="utf-8")
+def fill(name, tables):
+    """The text of a file, with new tables between <!-- name --> and <!-- end name -->."""
+    text = (ROOT / name).read_text(encoding="utf-8")
     for part, lines in tables.items():
         new = "\n".join(lines)
         text, found = re.subn(
@@ -32,7 +31,7 @@ def write(name, tables):
         )
         if found != 1:
             raise SystemExit(f"{name} has no place for {part}")
-    file.write_text(text, encoding="utf-8", newline="\n")
+    return text
 
 
 def table(head, rows):
@@ -112,8 +111,8 @@ def only_public(results):
 
 def test_of(card):
     test, rows = card["test"], []
-    for kind, about in KINDS.items():
-        attacks = [seen for seen in test["attacks"].values() if seen["kind"] == kind]
+    for kind in card["families"][1:]:  # the first one is harmless
+        about, attacks = KINDS[kind], [seen for seen in test["attacks"].values() if seen["kind"] == kind]
         connections, found = sum(seen["connections"] for seen in attacks), sum(seen["found"] for seen in attacks)
         noticed = sum(seen["alert"] for seen in attacks)
         rows.append([about.name, f"{noticed} of {len(attacks)}", f"{connections:,}", f"{found / connections:.1%}"])
@@ -156,20 +155,26 @@ def unknown_attacks(results):
     return table(["Kind that was left out", "Noticed anyway"], rows)
 
 
-def main():
+def everything():
+    """{file: its text with the latest results}"""
     card, results = read("model/card.json"), read("results/another-network.json")
-    write("README.md", {"models": with_so_many_mistakes(results)})
-    write(
-        "docs/model.md",
-        {
-            "importance": importance_of(card),
-            "test": test_of(card),
-            "unsure": unsure_of(card),
-            "networks": compare_models(results),
-            "public": only_public(results),
-            "unknown": unknown_attacks(read("results/unknown-attacks.json")),
-        },
-    )
+    details = {
+        "importance": importance_of(card),
+        "test": test_of(card),
+        "unsure": unsure_of(card),
+        "networks": compare_models(results),
+        "public": only_public(results),
+        "unknown": unknown_attacks(read("results/unknown-attacks.json")),
+    }
+    return {
+        "README.md": fill("README.md", {"models": with_so_many_mistakes(results)}),
+        "docs/model.md": fill("docs/model.md", details),
+    }
+
+
+def main():
+    for name, text in everything().items():
+        (ROOT / name).write_text(text, encoding="utf-8", newline="\n")
     print("README.md and docs/model.md show the latest results.")
 
 

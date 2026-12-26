@@ -1,8 +1,10 @@
-"""The report of the lab: does it only call an attack caught if it really was?"""
+"""The reports: does the lab only call an attack caught if it really was, and do the docs show what was measured?"""
 
 import importlib.machinery
 import importlib.util
 import pathlib
+
+from training.report import ROOT, everything
 
 FILE = str(pathlib.Path(__file__).parent.parent / "lab" / "office" / "report")
 loader = importlib.machinery.SourceFileLoader("report", FILE)
@@ -49,3 +51,9 @@ def test_the_same_attack_again():
 
 def test_other_computers_dont_count():
     assert caught(alert("scan", 100, 102, 101, source="10.20.0.40")) == [["**no**", ""], ["**no**", ""]]
+
+
+def test_the_docs_show_what_was_measured():
+    """If a result changes, somebody has to run python -m training.report."""
+    for name, text in everything().items():
+        assert (ROOT / name).read_text(encoding="utf-8") == text, name
