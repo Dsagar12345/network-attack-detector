@@ -48,26 +48,28 @@ def examine(folder: pathlib.Path, network: str, days, model) -> dict:
     """Lets a model watch every day of a network, with one threshold after the other.
 
     {threshold: {"noticed": {attack: after how many seconds, or None}, "false": how many false alerts,
+    "suspicious": [how many harmless connections looked suspicious, how many there were],
     "strangers": [how many of them were noticed, how many there were]}}
     """
-    results = {str(threshold): {"noticed": {}, "false": 0, "strangers": [0, 0]} for threshold in THRESHOLDS}
+    results = {}
+    for threshold in THRESHOLDS:
+        results[str(threshold)] = {"noticed": {}, "false": 0, "suspicious": [0, 0], "strangers": [0, 0]}
     for name in days:
         day = load(folder, network, name, exam=True)
         sure = model.ask(day)
+        score = 1 - sure[day["family"] == 0, 0]
         for threshold in THRESHOLDS:
             result = results[str(threshold)]
-            if (1 - sure[day["family"] == 0, 0] > threshold).mean() > 0.02:
-                result["false"] = None  # far too many to be useful, and slow to count
-                continue
             noticed, false = mark(day, watch(day, sure, threshold))
+            result["false"] += len(false)
+            result["suspicious"][0] += int((score > threshold).sum())
+            result["suspicious"][1] += len(score)
             for attack, after in noticed.items():
                 if attack.startswith("stranger "):
                     result["strangers"][0] += after is not None
                     result["strangers"][1] += 1
                 else:
                     result["noticed"][f"{name}: {attack}"] = None if after is None else round(after)
-            if result["false"] is not None:
-                result["false"] += len(false)
     print(f"  watched {network}:", {t: summary(result) for t, result in results.items()}, flush=True)
     return results
 

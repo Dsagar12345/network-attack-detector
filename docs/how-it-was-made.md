@@ -70,3 +70,18 @@ A model that is right for 99.99% of all connections still raises 40 false alarms
 
 - **Three suspicious connections within ten minutes.** An attack rarely consists of a single connection, and a mistake of the model rarely comes three times in a row. At first, I gave them only five minutes. But among the real attackers in the training part, 32 of 273 visits were too slow for that.
 - **Everything that belongs together is one alert.** At first, a flood raised thousands of them.
+
+## Compared with Suricata
+
+I recorded the ordinary day and the five attacks a second time while the detector was watching them, with everything that was in the packets. Then [Suricata](https://suricata.io) 7.0.10 read these recordings, with its default settings and the free [ET Open](https://rules.emergingthreats.net/open/) rules of 26 December 2026.
+
+| | Alerts of Suricata | What they say |
+| --- | ---: | --- |
+| Ordinary day | 0 | |
+| 1. Port scan | 5 | Suspicious calls to a few of the 10,000 ports, for example MySQL |
+| 2. Attack on the website | 14 | Somebody asks for `.htpasswd`, `phpinfo` and other names that attackers look for |
+| 3. Password guessing | 2 | Many SSH connections in a short time, made with a library that attack tools use |
+| 4. Remote control | 25 | One for each call, because `curl` called an address without a name |
+| 5. Denial of service | 0 | |
+
+A professional would switch off some rules, change others and add their own, so this isn't the best that Suricata can do.

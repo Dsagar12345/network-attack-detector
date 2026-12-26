@@ -6,13 +6,13 @@ What the detector's model is, what it learned from, and how far you can trust it
 
 It is a random forest: 200 decision trees that vote. It gets 41 numbers about one connection, and says how sure it is that the connection is harmless, a port scan, password guessing, a denial of service, an attack on a website or remote control.
 
-A connection is suspicious if the model is less than 30% sure that it is harmless. One suspicious connection is never an alert. It takes three within ten minutes, from the same address, or for a denial of service, against the same computer.
+A connection is suspicious if the model is less than 20% sure that it is harmless, so its score is above 0.8. One suspicious connection is never an alert. It takes three within ten minutes, from the same address, or for a denial of service, against the same computer.
 
 The file is [model/detector.onnx](../model). ONNX is a format for models that can only calculate. The usual format of scikit-learn can run any program when it is loaded, so nobody should download a model like that.
 
 ## The numbers it sees
 
-30 numbers describe the connection itself, and 11 what happened around it. The model doesn't get to see any address, port or time of day, because it would only learn the addresses of the training data by heart. It would also be right for the wrong reason: in the recordings of 2017, all attacks come from the same address.
+30 numbers describe the connection itself, and 11 what happened around it. The model doesn't get to see any address, port or time of day, because it would only learn the addresses of the training data by heart. It would also be right for the wrong reason: in the recordings of 2017, all attacks from outside come from the same address.
 
 | | Numbers |
 | --- | --- |
@@ -33,10 +33,12 @@ These are the ones that help the model most. A share of 10% means that a tenth o
 
 | Network | What it is | Where it comes from |
 | --- | --- | --- |
-| 2017 | An office with 14 computers, attacked over five days | [CICIDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), 52 GB of recorded packets |
+| 2017 | An office with 13 computers, attacked over five days | [CICIDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), 52 GB of recorded packets |
 | 2018 | A company with hundreds of computers in Amazon's cloud, attacked over ten days | [CSE-CIC-IDS2018](https://www.unb.ca/cic/datasets/ids-2018.html), one recording for each computer. I used the attacked computers and 40 others of each day. One day is missing, because its file can't be read piece by piece over the internet. |
 | Own | Two servers, 90 people, 17 harmless programs, 20 bots and four attackers with 59 different attacks | [training/lab](../training/lab), recorded for 30 minutes |
 | Prague | Harmless traffic only: people visit hundreds of websites, one shares files, one chats for 22 hours. **Only for the test.** | [The Stratosphere lab](https://www.stratosphereips.org/datasets-normal) of the Czech Technical University |
+
+From these recordings, the training takes 2.1 million connections. Every network counts the same, and so do harmless connections and attacks.
 
 The labels of 2017 and 2018 have many mistakes. I used the times and addresses that [Liu, Engelen and others](https://intrusion-detection.distrinet-research.be/CNS2022/) corrected, and left out what stays unclear: calls that got nowhere, and what an attacker's computer does besides attacking.
 
@@ -77,7 +79,7 @@ So don't count on it for something new. It finds what is similar to what it know
 
 ## When it stops being right
 
-Networks change, and yours isn't one of those that the model learned from. So the page shows how many harmless connections the model is unsure about, which means a score between 0.3 and 0.7. In the test above, that is almost none:
+Networks change, and yours isn't one of those that the model learned from. So the page shows how many harmless connections the model is unsure about, which means a score between 0.3 and 0.8. In the test above, that is almost none:
 
 <!-- unsure -->
 <!-- end unsure -->

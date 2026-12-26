@@ -62,7 +62,11 @@ I asked something else: how good is a model in a network that it has never seen?
 
 ## What I found
 
-<!-- found -->
+- **Real attackers were labelled as harmless.** The computers in the recordings of 2018 could be reached from the whole internet. In nine days, 223 addresses tried to sign in to their Remote Desktop 665,286 times. The labels say nothing about it, so a model that believes them learns to ignore it. Mine noticed 17 of 398 such visits. Now it also learns from these attackers. Of 125 visits by others, whom it has never seen, it notices 123.
+- **The public datasets aren't enough.** They have almost no harmless visitors from outside, so a model that only knows them takes visitors for attackers. In my own network, the forest found a third of all harmless connections suspicious, and the neural networks found about 80% of them suspicious. That is why I built and recorded a third network, with ordinary visitors, monitoring and backups.
+- **A model learns every mistake in its data.** At first, all harmless visitors in my network sent questions of about 150 bytes, and only the attack tools sent shorter ones. So the model learned that a short question is an attack. [How it was made](docs/how-it-was-made.md) has more mistakes like this, and how I found them.
+- **Rules and models see different things.** [Suricata](https://suricata.io) is the best-known free detector, and it works with rules. With 52,874 of them, it raised 46 alerts about four of the five attacks, and none on the ordinary day. It missed the denial of service. It reads the messages, so it can say which page was attacked. But if the messages are encrypted, it can't do that. A company should have both.
+- **The model's program called home.** ONNX Runtime, which runs the model, [sends usage data to Microsoft](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) by default. A sensor that watches a private network shouldn't call anybody. So this is off, and a test checks it.
 
 ## Run it
 
@@ -135,4 +139,12 @@ To run the tests: `pip install -r requirements-tests.txt` and `python -m pytest`
 
 ## Limits
 
-<!-- limits -->
+- **It only notices what looks unusual from outside.** A single request that breaks into a website looks like any other request, so it stays unnoticed. So does Heartbleed, which is one of the attacks in the test.
+- **It misses patient attackers.** Less than three suspicious connections in ten minutes never raise an alert.
+- **A lone monitoring program looks like a bot.** If it is the only one to call a service every few seconds, it may raise an alert. Tell the detector once that it is harmless.
+- **Your network may be too different.** The model has learned from three networks, and yours is a fourth one. The page shows how often the model is unsure, and warns you if that is too often.
+- **It has never run in a real company.** I tested it in this lab and on recordings, some of them eight years old or more.
+- **It only sees what passes its network card.** On a laptop, that is the traffic of this laptop. To watch a whole network, it has to be connected to a mirror port of the switch.
+- **It doesn't block anything.** It tells a person, who decides.
+
+The attacks only work inside this lab, on computers and passwords made for it. Never try them on a network that isn't yours.

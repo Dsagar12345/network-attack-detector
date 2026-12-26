@@ -29,7 +29,7 @@ from .exam import mark, watch
 from .models import TRAINED, Forest
 
 MODEL = pathlib.Path(__file__).parent.parent / "model"
-THRESHOLD = 0.7  # compare.py showed: from here on, there are no false alerts in a network that is new to the model
+THRESHOLD = 0.8  # compare.py showed: with less, there are false alerts in a network that is new to the model
 
 
 def save(forest, to):
