@@ -27,13 +27,13 @@ def frame(
 
     "number" counts the bytes that this side has sent, and "got" those that it got from the other one.
     """
-    data = data or bytes(size)
+    message, data = data, data or bytes(size)
     if protocol == 6:
         body = struct.pack(">HHIIBBHHH", source_port, port, number, got, 5 << 4, flags, 64000, 0, 0) + data
     elif protocol == 17:
         body = struct.pack(">HHHH", source_port, port, 8 + len(data), 0) + data
     else:
-        body = bytes(8 + size)
+        body = message or bytes(8 + size)
     kind = b"\x81\x00\x00\x07" if vlan else b""
     if ":" in source:
         addresses = socket.inet_pton(socket.AF_INET6, source) + socket.inet_pton(socket.AF_INET6, target)
@@ -116,6 +116,13 @@ def speak(words, begin=1000.0, size=1400, **about):
     return packets
 
 
+def question(name, time, source=SERVER, target="10.0.0.53", source_port=40053):
+    """A computer looks for the address of a name."""
+    labels = b"".join(bytes([len(label)]) + label.encode() for label in name.split("."))
+    asked = struct.pack(">6H", 7, 0x100, 1, 0, 0, 0) + labels + b"\0" + struct.pack(">2H", 1, 1)
+    return time, frame(source, target, source_port, 53, protocol=17, data=asked)
+
+
 def connections(packets, everything=True):
     """What the meter makes of these packets."""
     meter = Meter()
@@ -162,5 +169,6 @@ __all__ = [
     "frame",
     "pcap",
     "pcapng",
+    "question",
     "speak",
 ]

@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS findings (      -- what the rules have noticed
     ransomware  INTEGER NOT NULL,          -- 1 if ransomware uses it
     asked       TEXT NOT NULL,             -- the request, or whatever else it was about
     trick       TEXT NOT NULL,             -- the words that the rule noticed, if they aren't in the address
-    answer      TEXT NOT NULL
+    answer      TEXT NOT NULL,
+    server      TEXT NOT NULL DEFAULT ''   -- which programs the server says it is
 );
 CREATE INDEX IF NOT EXISTS findings_of_alert ON findings (alert);
 CREATE INDEX IF NOT EXISTS findings_by_time ON findings (time);
@@ -78,6 +79,9 @@ CREATE TABLE IF NOT EXISTS minutes (       -- what went through the network, min
 );
 CREATE TABLE IF NOT EXISTS sensor (name TEXT PRIMARY KEY, value NOT NULL);
 """
+
+# What older versions of this program didn't have
+ADDED = {"alerts": "urgent INTEGER NOT NULL DEFAULT 2", "findings": "server TEXT NOT NULL DEFAULT ''"}
 
 NEW_ALERT = """
 INSERT INTO alerts (
@@ -111,7 +115,7 @@ NEWEST = "SELECT * FROM alerts ORDER BY verdict IS NULL AND urgent = 3 DESC, rai
 UNSENT = "SELECT * FROM alerts WHERE sent IS NULL AND raised < ? AND verdict IS NOT 'harmless' ORDER BY raised"
 
 EVIDENCE = "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-FINDINGS = "INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+FINDINGS = "INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 
 # What the rules noticed about the same two computers around the time of an alert, without being sure.
 HINTS = """
@@ -169,9 +173,10 @@ class Store:
         self.path = str(path)
         with self.open() as database:
             database.execute("PRAGMA journal_mode = WAL")
-            columns = [row["name"] for row in database.execute("PRAGMA table_info(alerts)")]
-            if columns and "urgent" not in columns:  # made by the first version, which had no rules
-                database.execute("ALTER TABLE alerts ADD COLUMN urgent INTEGER NOT NULL DEFAULT 2")
+            for table, column in ADDED.items():
+                there = [row["name"] for row in database.execute(f"PRAGMA table_info({table})")]
+                if there and column.split()[0] not in there:
+                    database.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
             database.executescript(TABLES)
 
     @contextlib.contextmanager

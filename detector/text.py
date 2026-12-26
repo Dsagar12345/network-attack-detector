@@ -95,6 +95,7 @@ class Exchange:
     request: str
     answer: str = ""
     size: int = 0  # how long the answer was
+    server: str = ""  # which programs the server says it is, like nginx/1.28.0
 
 
 class Start:
@@ -366,6 +367,7 @@ class Text:
                 self.tunnel = method == b"CONNECT" and code[:1] == b"2"
                 if exchange:
                     message.exchange, exchange.answer = exchange, message.about
+                    exchange.server = programs(start.values)
                     exchange.size = len(message.parts["http.response_body"][0]) + missing
             yield self._about(message, side)
 
@@ -473,6 +475,12 @@ def headers(lines: list[bytes], back: bool) -> tuple[dict[str, list[bytes]], dic
         if low in values and (low not in (b"cookie", b"set-cookie") or (low == b"set-cookie") == back):
             parts[part] = [values[low]]
     return parts, values
+
+
+def programs(values: dict[bytes, bytes]) -> str:
+    """The programs of a server, in its own words: Apache/2.4.65 (Debian), PHP/8.4.1"""
+    said = (values.get(name, b"") for name in (b"server", b"x-powered-by"))
+    return shown(b", ".join(one for one in said if one), 120)
 
 
 def body(data: bytearray, start: Start, finished: bool, until_the_end: bool) -> tuple[bytes, int, int] | None:

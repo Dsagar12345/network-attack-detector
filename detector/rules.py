@@ -14,8 +14,9 @@ from dataclasses import dataclass, field
 
 from ahocorasick_rs import BytesAhoCorasick
 
+from .connections import Connection
 from .language import LONGEST, PAYLOAD, SAME, NotSupported, Reader, Rule
-from .text import Change, Message
+from .text import Change, Exchange, Message
 
 BUDGET = 0.2  # seconds for one message. After that it is given up, so that nobody can bring this to a halt
 SLOW = LONGEST * 0.9  # so many seconds are too long for one rule. A little less, because clocks aren't exact
@@ -23,6 +24,20 @@ STRIKES = 5  # if a rule was too slow so many times, somebody is using it to do 
 MOST = 200_000  # so many counters are kept
 ORDER = operator.attrgetter("order")
 Searches = tuple[list[Rule], list[tuple[tuple[Change, ...], BytesAhoCorasick, list[list[Rule]]]]]
+
+
+@dataclass(slots=True)
+class Finding:
+    """A rule that was true."""
+
+    rule: Rule
+    connection: Connection
+    time: float
+    back: bool
+    about: str  # the words that it was about, for people
+    exchange: Exchange | None  # and the whole question and answer, if it was about a website
+    trick: str = ""  # the words that made the rule true, if the address of the page doesn't show them
+    sure: bool = True  # that it belongs to this connection. Several attacks can have the same consequence
 
 
 @dataclass(slots=True)

@@ -50,6 +50,7 @@ Suricata reports every rule that is true. With all free rules, that makes thousa
 - **Only what is certainly an attack raises an alert.** The community says about each of its rules how sure and how serious it is. The weak ones are only hints here. If there is an alert about the same two computers, its page shows them, because they may explain it.
 - **One attacker is one alert.** An attack tool tries hundreds of weaknesses in a minute. That is one alert with a list, not hundreds.
 - **It says whether the attack worked.** The detector also reads what the server answered. If it said "not found" to everything, there is time until tomorrow. If the answer has the list of all users, it is urgent. In Suricata, both raise the same alert about the same request, and a person has to find out the rest.
+- **It notices attacks that show nothing in the answer.** With Log4Shell and many others, the server gets an order: fetch this program from there. The page that comes back looks as always. So for ten minutes after an attack, the detector waits for the server to call the attacker, or an address or a name from the words of the attack. If the server has never called there before, the attack worked. The rules can't do this alone, so it has a program of its own, [calls.py](../detector/calls.py).
 - **It says why it matters.** The alert shows since when attackers use this weakness, whether ransomware uses it, and its number in MITRE ATT&CK.
 - **The rules aren't alone.** The model looks at the same connections, also at the encrypted ones.
 
@@ -87,7 +88,7 @@ This is what both have, and what is missing here:
 
 The real Suricata also reads my rules. It raises the same alerts for all attacks except one, whose request is too long for it. [A test](../tests/test_suricata.py) on GitHub checks that with a real Suricata.
 
-**Do they work in the lab?** Attack 6 tries five weaknesses on the lab's website, which has none of them. Then it finds an Apache from 2021 that somebody forgot, and there, one of them works. The alert says which one.
+**Do they work in the lab?** Attack 6 tries five weaknesses on the lab's website, which has none of them. Then it finds an Apache from 2021 that somebody forgot, and there, one of them works. The alert says which one. In the end, it uses the same weakness without showing anything in the answer. The server fetches a file from the attacker instead, and the alert says that too.
 
 ## Somebody who knows this detector
 

@@ -30,10 +30,10 @@ from .alerts import BY_RULES, KINDS, QUIET, Alert, Alerts, address, local
 from .capture import Capture
 from .connections import BACK, FIN, RST, SYN, Connection, Meter
 from .features import FIRST_PACKETS, NAMES
-from .listener import Finding, Listener
+from .listener import Listener
 from .model import UNSURE, Model
 from .packets import NotARecording, read
-from .rules import Rules
+from .rules import Finding, Rules
 from .store import Store
 
 RULES = pathlib.Path(__file__).parent.parent / "rules"

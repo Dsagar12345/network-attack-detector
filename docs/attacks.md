@@ -17,7 +17,7 @@ A rule knows what an attack looks like, word for word. So one connection is enou
 
 **The attack.** Send a request that uses a mistake in a program. Such a mistake has a number, like CVE-2021-44228, and a program for the attack is often on the internet a few days later. ([T1190](https://attack.mitre.org/techniques/T1190/))
 
-**What the rules look at.** Which page is asked for, and whether there is a trick in the request that belongs to this weakness. Then they read what the server answers.
+**What the rules look at.** Which page is asked for, and whether there is a trick in the request that belongs to this weakness. Then they read what the server answers. After that, the detector waits for ten minutes whether the server calls the attacker, or an address from the attack.
 
 **False alarms.** Companies that search the whole internet for weak servers, some of them with good intentions. The alert is right, but it isn't urgent. A security test of your own looks the same.
 
@@ -25,7 +25,7 @@ A rule knows what an attack looks like, word for word. So one connection is enou
 
 **If it fires**
 
-1. Read what the server answered. If the alert says that the attack worked, disconnect the server now, and look for new files, programs and users.
+1. Read what the server answered, and whom it called. If the alert says that the attack worked, disconnect the server now, and look for new files, programs and users.
 2. If it is unclear, find out whether the server has this program, and in which version.
 3. Install the update that closes the weakness, even if the attack failed this time.
 

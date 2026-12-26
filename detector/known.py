@@ -13,7 +13,7 @@ from typing import Any
 
 from .alerts import KINDS, SERVICES, Alert, address, duration
 from .language import Rule
-from .listener import Finding
+from .rules import Finding
 
 # Suricata's classes of rules, as far as they are about attacks
 MEANING = {
@@ -67,7 +67,7 @@ def meaning(rule: Rule) -> str | None:
         kind = next((name for name, groups in GROUPS.items() if group in groups), kind)
     if kind == "exploit" and rule.back and rule.kind not in WORKED:  # here, the server attacks its visitor
         return "trap" if rule.about.get("confidence") == ["High"] else None
-    return "listed" if kind and not rule.parts else kind
+    return "listed" if kind and not rule.parts and rule.kind not in WORKED else kind
 
 
 def title(rule: Rule) -> str:
@@ -107,7 +107,7 @@ class Tally:
         self.titles[title(finding.rule)] += 1
         request = id(finding.exchange or finding.connection)
         if request not in self.recent:
-            self.requests += 1
+            self.requests += finding.sure  # or it is only the consequence of one that was counted already
             if len(self.recent) >= RECENT:
                 del self.recent[next(iter(self.recent))]
         same = self.recent.setdefault(request, [])
@@ -154,14 +154,19 @@ def some(names: list[str], most: int = 4) -> str:
     return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
-def success(alert: Alert, port: int) -> str:
-    """Which of the attacks worked? The answer that shows it belongs to a request, or at least to a connection."""
+def success(alert: Alert, port: int, once: bool) -> str:
+    """Which of the attacks worked, and how can one know? The sign belongs to a request, or at least to a connection."""
     worked = next(finding for finding in alert.items if finding.rule.kind in WORKED)
+    call = f": {worked.trick}" if worked.trick else ""  # the server called somebody
+    if once:
+        return f"It worked{call}."
+    if not worked.sure:
+        return f"One of them worked{call}."
     same = [one for one in alert.items if one.exchange is worked.exchange and one.connection is worked.connection]
     found = list(dict.fromkeys(name for one in same for name in cves(one.rule)))
     where = "" if worked.connection.port == port else f" on port {worked.connection.port}"
     whom = f" for {address(worked.connection.source)}" if len(alert.sources) > 1 else ""
-    return f"{some(found) if found else 'One of them'} worked{where}{whom}."
+    return f"{some(found) if found else 'One of them'} worked{where}{whom}{call}."
 
 
 def detail(alert: Alert) -> str:
@@ -170,9 +175,9 @@ def detail(alert: Alert) -> str:
     service = f"port {port}" + (f" ({SERVICES[port]})" if port in SERVICES else "")
     took, what = duration(alert.last - alert.first), some(names(alert))
     if alert.kind == "exploit":
-        once, level = alert.tally.requests == 1, urgent(alert)
+        once, level = alert.tally.requests <= 1, urgent(alert)
         if level == 3:
-            end = "It worked." if once else success(alert, port)
+            end = success(alert, port, once)
         elif level == 1:
             end = "The server refused it." if once else "The server refused all of them."
         else:
@@ -224,4 +229,5 @@ def evidence(finding: Finding, source: str, target: str) -> tuple:
         exchange.request if exchange else finding.about,
         finding.trick,
         exchange.answer if exchange else "",
+        exchange.server if exchange else "",
     )

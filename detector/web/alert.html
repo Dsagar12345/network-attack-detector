@@ -23,7 +23,7 @@
       {%- if one.exploited %}. On CISA's list since {{ since(one.exploited) }}{% if one.ransomware %}, and used for ransomware{% endif %}{% endif -%}
     </small></td>
     <td class="said">{{ one.asked or "–" }}{% if one.trick %}<small>{{ one.trick }}</small>{% endif %}</td>
-    <td class="said">{{ one.answer or "nothing that can be read" }}</td>
+    <td class="said">{{ one.answer or "nothing that can be read" }}{% if one.server %}<small>{{ one.server }}</small>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

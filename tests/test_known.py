@@ -94,6 +94,9 @@ def test_the_attack_in_the_lab(rules, model, tmp_path):
         if alerts:
             assert store.alerts()[0]["urgent"] == 3
             assert store.alerts()[0]["detail"].endswith("CVE-2021-41773 worked on port 8080.")
+            findings = store.alert(1)["findings"]
+            assert findings[-2]["trick"] == "10.20.0.10 called 10.20.0.30, port 8001", "the last attack was blind"
+            assert {one["server"] for one in findings} == {"Apache/2.4.72 (Debian)", "Apache/2.4.49 (Unix)"}
 
 
 @pytest.mark.parametrize(
