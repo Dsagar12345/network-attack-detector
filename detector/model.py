@@ -35,17 +35,16 @@ class Model:
 
     def ask(self, numbers: NDArray[np.float32]) -> NDArray[np.float32]:
         """How sure the model is of each family, for each row of numbers."""
-        return (
-            self.session.run(["sure"], {"numbers": numbers})[0]
-            if len(numbers)
-            else np.zeros((0, len(self.families)), np.float32)
-        )
+        if not len(numbers):
+            return np.zeros((0, len(self.families)), np.float32)
+        return self.session.run(["sure"], {"numbers": numbers})[0]
 
     def judge(self, connections: list[Connection]) -> tuple[NDArray[np.float32], NDArray[np.float32], list[str]]:
         """The numbers of each connection, how suspicious it is, and which kind of attack it would be."""
         numbers = describe(connections)
         sure = self.ask(numbers)
-        return numbers, 1 - sure[:, 0], [self.families[1 + kind] for kind in sure[:, 1:].argmax(1)] if len(sure) else []
+        kinds = [self.families[1 + kind] for kind in sure[:, 1:].argmax(1)] if len(sure) else []
+        return numbers, 1 - sure[:, 0], kinds
 
     def reasons(self, numbers: NDArray[np.float32], port: int | None = None, most: int = 4) -> dict[str, Any]:
         """Which numbers made this connection suspicious?

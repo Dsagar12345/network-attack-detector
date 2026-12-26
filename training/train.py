@@ -4,6 +4,7 @@ python -m training.train
 """
 
 import argparse
+import collections
 import datetime
 import hashlib
 import json
@@ -23,7 +24,7 @@ from detector.features import NAMES
 from detector.model import UNSURE
 
 from .dataset import FAMILIES
-from .days import DAYS, group, load, training_data
+from .days import DAYS, PRAGUE, group, load, training_data
 from .exam import mark, watch
 from .models import TRAINED, Forest
 
@@ -56,38 +57,52 @@ def test(folder, ask):
     For each attack, this counts the connections that it had, those that were found, and those that
     were taken for the right kind, and it says whether there was an alert.
     """
-    result = {"harmless": 0, "unsure": 0, "false": 0, "false alerts": 0, "attacks": {}}
-    result["strangers"], strangers = {"addresses": 0, "visits": 0, "noticed": 0}, set()
+    harmless, attacks, strangers = collections.Counter(), {}, collections.Counter()
+    addresses = set()
     for network in DAYS:
         for name in DAYS[network]:
             day = load(folder, network, name, exam=True)
             kept = day.pop("test")
             day = {key: column[kept] for key, column in day.items() if len(column) == len(kept)}
             sure = ask(day["numbers"])
-            suspicious, right = 1 - sure[:, 0] > THRESHOLD, sure[:, 1:].argmax(1) + 1 == day["family"]
             noticed, false = mark(day, watch(day, sure, THRESHOLD))
+            harmless.update(count_harmless(day, sure, false))
+
             alerts = {attack for attack, after in noticed.items() if after is not None}
-            visits = [attack for attack in noticed if attack.startswith("stranger ")]
-            strangers.update(visits)
-            result["strangers"]["visits"] += len(visits)
-            result["strangers"]["noticed"] += len(alerts.intersection(visits))
-            alerts |= set(group(np.array(sorted(alerts), "U40")).tolist())
-            result["harmless"] += int((day["family"] == 0).sum())
-            result["false"] += int(suspicious[day["family"] == 0].sum())
-            result["unsure"] += int(((1 - sure[:, 0] > UNSURE) & ~suspicious & (day["family"] == 0)).sum())
-            result["false alerts"] += len(false)
-            attacks = group(day["attack"])
-            for attack in np.unique(attacks[day["family"] > 0]).tolist():
-                rows = (attacks == attack) & (day["family"] > 0)
-                result["attacks"][f"{network} {name}: {attack}"] = {
+            visits = {attack for attack in noticed if attack.startswith("stranger ")}
+            addresses |= visits
+            strangers.update({"visits": len(visits), "noticed": len(alerts & visits)})
+
+            suspicious, right = 1 - sure[:, 0] > THRESHOLD, sure[:, 1:].argmax(1) + 1 == day["family"]
+            groups = group(day["attack"])
+            for attack in np.unique(groups[day["family"] > 0]).tolist():
+                rows = (groups == attack) & (day["family"] > 0)
+                attacks[f"{network} {name}: {attack}"] = {
                     "kind": FAMILIES[day["family"][rows][0]],
                     "connections": int(rows.sum()),
                     "found": int(suspicious[rows].sum()),
                     "right kind": int((suspicious & right)[rows].sum()),
-                    "alert": attack in alerts,
+                    "alert": bool(alerts & visits) if attack == "strangers" else attack in alerts,
                 }
-    result["strangers"]["addresses"] = len(strangers)
-    return result
+    day = load(folder, *PRAGUE)
+    sure = ask(day["numbers"])
+    _, false = mark(day, watch(day, sure, THRESHOLD))
+    return {
+        "harmless": dict(harmless),
+        "prague": count_harmless(day, sure, false),
+        "strangers": {"addresses": len(addresses), **strangers},
+        "attacks": attacks,
+    }
+
+
+def count_harmless(day, sure, false_alerts):
+    score = 1 - sure[day["family"] == 0, 0]
+    return {
+        "connections": len(score),
+        "suspicious": int((score > THRESHOLD).sum()),
+        "unsure": int(((score > UNSURE) & (score <= THRESHOLD)).sum()),
+        "false alerts": len(false_alerts),
+    }
 
 
 def usual(harmless, ports):
@@ -136,9 +151,8 @@ def main():
     text = json.dumps(card, indent=1)
     text = re.sub(r"\[[^\[\]{}]*\]", lambda some: " ".join(some[0].split()), text)  # a list needs only one line
     (MODEL / "card.json").write_text(text, encoding="utf-8")
-    print(f"{results['false']} of {results['harmless']:,} harmless connections look suspicious", end=", ")
-    print(f"the model is unsure about {results['unsure']}", end=", ")
-    print(f"{results['false alerts']} false alerts, strangers: {results['strangers']}")
+    for what in ("harmless", "prague", "strangers"):
+        print(f"{what}: {results[what]}")
     for attack, seen in results["attacks"].items():
         found, right = seen["found"] / seen["connections"], seen["right kind"] / seen["connections"]
         text = f"{attack:62s} {seen['connections']:7,}  found {found:7.1%}  right kind {right:7.1%}"

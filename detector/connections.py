@@ -47,13 +47,8 @@ class Connection:
     )
 
     def __init__(self, source: bytes, target: bytes, source_port: int, port: int, protocol: int, time: float) -> None:
-        self.source, self.target, self.source_port, self.port, self.protocol = (
-            source,
-            target,
-            source_port,
-            port,
-            protocol,
-        )
+        self.source, self.target, self.protocol = source, target, protocol
+        self.source_port, self.port = source_port, port
         self.times, self.sizes, self.flags = array("d"), array("H"), array("H")  # one entry per packet
         self.last, self.over, self.mark, self.marked = time, 0, b"", 0.0
         self.around: tuple[float, ...] = ()
@@ -99,9 +94,8 @@ class Surroundings:
         self.open: Counter[tuple[bytes, Service]] = Counter()  # source and service -> connections that are still open
         self.ended: Counter[bytes] = Counter()  # source -> how many of its connections ended
         self.silent: Counter[bytes] = Counter()  # source -> how many of these got no data back
-        self.habits: OrderedDict[tuple[bytes, Service], Habit] = (
-            OrderedDict()
-        )  # source and service -> its habit, the latest call last
+        # source and service -> its habit, the one with the latest call last
+        self.habits: OrderedDict[tuple[bytes, Service], Habit] = OrderedDict()
 
     def start(self, time: float, source: bytes, service: Service) -> None:
         self.started.append((time, source, service))
@@ -198,10 +192,8 @@ class Meter:
                 kind, at = frame[at + 2 : at + 4], at + 4
             if kind == IPV4:
                 first, total, fragment, protocol, source, target = _ipv4(frame, at)
-                start, end = (
-                    at + (first & 15) * 4,
-                    at + (total or length - at),
-                )  # a card that cuts big packets itself leaves 0
+                start = at + (first & 15) * 4
+                end = at + (total or length - at)  # a card that cuts big packets itself leaves 0
                 if fragment & 0x1FFF:
                     self.other += 1  # a later piece of a packet has no ports
                     return
@@ -260,9 +252,8 @@ class Meter:
                 flags &= 63
             if len(table) >= MOST_CONNECTIONS:
                 self.end(next(iter(table.values())))
-            connection = table[source, target, source_port, port, protocol] = Connection(
-                source, target, source_port, port, protocol, time
-            )
+            connection = Connection(source, target, source_port, port, protocol, time)
+            table[source, target, source_port, port, protocol] = connection
             self.surroundings.start(self.now, source, (target, port, protocol))
 
         times, sizes, all_flags = connection.times, connection.sizes, connection.flags
@@ -289,26 +280,21 @@ class Meter:
         return new
 
     def end(self, connection: Connection) -> None:
-        del self.table[
-            connection.source, connection.target, connection.source_port, connection.port, connection.protocol
-        ]
+        c = connection
+        del self.table[c.source, c.target, c.source_port, c.port, c.protocol]
         self.hand_out(connection)
         sent = received = 0
-        for size, flags in zip(
-            connection.sizes[:30], connection.flags[:30], strict=True
-        ):  # the first packets are enough to compare
+        for size, flags in zip(connection.sizes[:30], connection.flags[:30], strict=True):  # enough to compare
             if flags & BACK:
                 received += size
             else:
                 sent += size
-        self.surroundings.finish(
-            self.now, connection.source, (connection.target, connection.port, connection.protocol), sent, received
-        )
+        service = connection.target, connection.port, connection.protocol
+        self.surroundings.finish(self.now, connection.source, service, sent, received)
 
     def hand_out(self, connection: Connection) -> None:
-        connection.around = self.surroundings.of(
-            connection.source, (connection.target, connection.port, connection.protocol)
-        )
+        service = connection.target, connection.port, connection.protocol
+        connection.around = self.surroundings.of(connection.source, service)
         self.done.append(connection)
 
     def sweep(self) -> None:

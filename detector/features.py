@@ -124,12 +124,8 @@ def describe(connections: list[Connection]) -> NDArray[np.float32]:
 
 def first_packets(connections: list[Connection]) -> tuple[NDArray[np.uint16], NDArray[np.float32], NDArray[np.uint16]]:
     """What the 1D-CNN sees: size, gap and flags of the first packets of each connection."""
-    n = len(connections)
-    sizes, gaps, flags = (
-        np.zeros((n, FIRST_PACKETS), np.uint16),
-        np.zeros((n, FIRST_PACKETS), np.float32),
-        np.zeros((n, FIRST_PACKETS), np.uint16),
-    )
+    shape = len(connections), FIRST_PACKETS
+    sizes, gaps, flags = np.zeros(shape, np.uint16), np.zeros(shape, np.float32), np.zeros(shape, np.uint16)
     for row, c in enumerate(connections):
         many = min(len(c.times), FIRST_PACKETS)
         sizes[row, :many], flags[row, :many] = c.sizes[:many], c.flags[:many]

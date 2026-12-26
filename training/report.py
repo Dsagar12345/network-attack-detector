@@ -93,16 +93,27 @@ def test_of(card):
         connections, found = sum(seen["connections"] for seen in attacks), sum(seen["found"] for seen in attacks)
         alerts = sum(seen["alert"] for seen in attacks)
         rows.append([about.name, f"{alerts} of {len(attacks)}", f"{connections:,}", f"{found / connections:.1%}"])
-    strangers = test["strangers"]
+    harmless, strangers = test["harmless"], test["strangers"]
     return [
         *table(["Kind", "Attacks with an alert", "Their connections", "Found"], rows),
         "",
-        f"Of {test['harmless']:,} harmless connections, {test['false']} looked suspicious. "
-        f"They raised {test['false alerts'] or 'no'} alerts.",
+        f"Of {harmless['connections']:,} harmless connections, {harmless['suspicious']} looked suspicious. "
+        f"They raised {harmless['false alerts'] or 'no'} alerts.",
         "",
         f"The {strangers['addresses']} real attackers in the test came back on several days, so there were "
         f"{strangers['visits']} chances to notice one. The detector noticed {strangers['noticed']}.",
     ]
+
+
+def unsure_of(card):
+    rows = [
+        [name, f"{seen['connections']:,}", f"{seen['unsure'] / seen['connections']:.2%}", seen["false alerts"]]
+        for name, seen in (
+            ("The networks from the training", card["test"]["harmless"]),
+            ("Prague, which the model has never seen", card["test"]["prague"]),
+        )
+    ]
+    return table(["", "Harmless connections", "Unsure", "False alerts"], rows)
 
 
 def importance_of(card, most=8):
@@ -126,6 +137,7 @@ def main():
         {
             "importance": importance_of(card),
             "test": test_of(card),
+            "unsure": unsure_of(card),
             "networks": compare_networks(results),
             "unknown": unknown_attacks(read("results/unknown-attacks.json")),
         },

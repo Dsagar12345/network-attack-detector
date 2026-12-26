@@ -77,7 +77,12 @@ So don't count on it for something new. It finds what is similar to what it know
 
 ## When it stops being right
 
-Networks change, and yours isn't the one that the model learned from. The page compares the harmless traffic of your network with the training, number by number, with the population stability index that banks use for the same purpose. If a number is very different, the page says so. This doesn't mean that the detector is wrong, but that nobody has checked it for traffic like that.
+Networks change, and yours isn't one of those that the model learned from. So the page shows how many harmless connections the model is unsure about, which means a score between 0.3 and 0.7. In the test above, that is almost none:
+
+<!-- unsure -->
+<!-- end unsure -->
+
+From 2% on, the page warns you. Then the model doesn't know networks like yours, and you should expect false alarms and missed attacks.
 
 ## Train it again
 
