@@ -20,6 +20,7 @@ ROW = {
     "first_seen": 1.8e9,
     "last_seen": 1.8e9 + 60,
     "raised": 1.8e9 + 5,
+    "urgent": 2,
     "connections": 4321,
     "score": 0.93,
     "detail": "10.0.0.9 called port 22 (SSH) of 10.0.0.1 4,321 times in 60 s.",

@@ -14,13 +14,14 @@
   --sent: #e06a00;
   --received: #00806b;
   --link: #1a4ea3;
+  --now: #b3261e;
   --none: #eceeec;
   --step-1: #c3d4ee; --step-2: #93b2e0; --step-3: #608cd0; --step-4: #2f67b9; --step-5: #103a7c;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #161616; --ink: #f2f2f2; --quiet: #a9b0ac; --sheath: #3a3f3c; --line: #343836; --row: #1f2120;
-    --sent: #dd7818; --received: #2a9d85; --link: #8db4f5; --none: #242625;
+    --sent: #dd7818; --received: #2a9d85; --link: #8db4f5; --now: #ff8a7a; --none: #242625;
     --step-1: #1f3657; --step-2: #2b548f; --step-3: #3f78c6; --step-4: #6fa1e6; --step-5: #b4d0fa;
   }
 }
@@ -97,6 +98,17 @@ dt { color: var(--quiet); }
 .reasons tbody th { color: inherit; }
 .reasons td, .reasons th:not(:first-child) { text-align: right; }
 .reasons td.example, .reasons th:nth-child(3) { text-align: left; }
+.now { color: var(--now); }
+.look span, .look small { display: block; }
+.findings { table-layout: fixed; min-width: 58rem; margin-top: 0.9rem; }
+.findings th:nth-child(1) { width: 6rem; }
+.findings th:nth-child(2) { width: 38%; }
+.findings th:nth-child(3) { width: 34%; }
+table.findings td { white-space: normal; vertical-align: top; }
+.findings small { display: block; }
+.findings .said { overflow-wrap: anywhere; }
+.findings .worked td { background: var(--row); }
+main > ul { margin: 0.6rem 0 0; padding-left: 1.2rem; max-width: 46rem; }
 .connections { width: 100%; min-width: 46rem; }
 .connections th, .connections td { padding: 0.4rem 1.25rem 0.4rem 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 

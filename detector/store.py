@@ -9,10 +9,10 @@ import json
 import pathlib
 import sqlite3
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
-from .alerts import Alert
+from .alerts import BY_RULES, Alert
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS alerts (
@@ -25,8 +25,9 @@ CREATE TABLE IF NOT EXISTS alerts (
     first_seen  REAL NOT NULL,
     last_seen   REAL NOT NULL,
     raised      REAL NOT NULL,
+    urgent      INTEGER NOT NULL,          -- 3: look at it now, 2: today, 1: when there is time
     connections INTEGER NOT NULL,
-    score       REAL NOT NULL,             -- how sure the model was, on average
+    score       REAL NOT NULL,             -- how sure the model was, on average. A rule is always sure
     detail      TEXT NOT NULL,
     reasons     TEXT NOT NULL,             -- JSON: the numbers that made the model suspicious
     verdict     TEXT CHECK (verdict IN ('attack', 'harmless')),
@@ -47,6 +48,26 @@ CREATE TABLE IF NOT EXISTS evidence (      -- some of the connections of each al
     packets     TEXT NOT NULL              -- JSON: for each of the first packets [who sent it, its size, its flags]
 );
 CREATE INDEX IF NOT EXISTS evidence_of_alert ON evidence (alert);
+CREATE TABLE IF NOT EXISTS findings (      -- what the rules have noticed
+    alert       INTEGER REFERENCES alerts (id) ON DELETE CASCADE,  -- empty for a hint, which is too weak for an alert
+    time        REAL NOT NULL,
+    source      TEXT NOT NULL,
+    source_port INTEGER NOT NULL,
+    target      TEXT NOT NULL,
+    port        INTEGER NOT NULL,
+    rule        INTEGER NOT NULL,          -- its number
+    title       TEXT NOT NULL,
+    cve         TEXT NOT NULL,             -- one or more, with commas
+    technique   TEXT NOT NULL,             -- in MITRE ATT&CK
+    worked      INTEGER NOT NULL,          -- 1 if the answer shows that the attack worked
+    exploited   TEXT NOT NULL,             -- since when CISA knows that attackers use this weakness
+    ransomware  INTEGER NOT NULL,          -- 1 if ransomware uses it
+    asked       TEXT NOT NULL,             -- the request, or whatever else it was about
+    trick       TEXT NOT NULL,             -- the words that the rule noticed, if they aren't in the address
+    answer      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS findings_of_alert ON findings (alert);
+CREATE INDEX IF NOT EXISTS findings_by_time ON findings (time);
 CREATE TABLE IF NOT EXISTS minutes (       -- what went through the network, minute by minute
     minute      INTEGER PRIMARY KEY,
     packets     INTEGER NOT NULL,
@@ -60,10 +81,11 @@ CREATE TABLE IF NOT EXISTS sensor (name TEXT PRIMARY KEY, value NOT NULL);
 
 NEW_ALERT = """
 INSERT INTO alerts (
-    kind, thing, source, target, port, first_seen, last_seen, raised, connections, score, detail, reasons, verdict, note
+    kind, thing, source, target, port, first_seen, last_seen, raised, urgent, connections, score, detail, reasons,
+    verdict, note
 ) VALUES (
-    :kind, :thing, :source, :target, :port, :first_seen, :last_seen, :raised, :connections, :score, :detail, :reasons,
-    :verdict, :note
+    :kind, :thing, :source, :target, :port, :first_seen, :last_seen, :raised, :urgent, :connections, :score, :detail,
+    :reasons, :verdict, :note
 )
 """
 
@@ -74,7 +96,8 @@ SELECT verdict, note FROM alerts WHERE verdict IS NOT NULL AND thing = :thing OR
 
 SAME_ALERT = """
 UPDATE alerts
-SET thing = :thing, source = :source, target = :target, port = :port, last_seen = :last_seen,
+SET sent = CASE WHEN :urgent > urgent THEN NULL ELSE sent END,  -- if it got worse, Splunk has to know
+    thing = :thing, source = :source, target = :target, port = :port, last_seen = :last_seen, urgent = :urgent,
     connections = :connections, score = :score, detail = :detail, reasons = :reasons
 WHERE id = :id
 """
@@ -82,6 +105,15 @@ WHERE id = :id
 UNSENT = "SELECT * FROM alerts WHERE sent IS NULL AND raised < ? AND verdict IS NOT 'harmless' ORDER BY raised"
 
 EVIDENCE = "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+FINDINGS = "INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+
+# What the rules noticed about the same two computers around the time of an alert, without being sure.
+HINTS = """
+SELECT title, min(time) AS time, count(*) AS times, max(asked) AS asked FROM findings
+WHERE alert IS NULL AND source IN (:source, :target) AND target IN (:source, :target)
+  AND time BETWEEN :first_seen - 3600 AND :last_seen + 3600
+GROUP BY rule ORDER BY time LIMIT 20
+"""
 
 MINUTES = """
 INSERT INTO minutes VALUES (?, ?, ?, ?, ?, ?)
@@ -131,6 +163,9 @@ class Store:
         self.path = str(path)
         with self.open() as database:
             database.execute("PRAGMA journal_mode = WAL")
+            columns = [row["name"] for row in database.execute("PRAGMA table_info(alerts)")]
+            if columns and "urgent" not in columns:  # made by the first version, which had no rules
+                database.execute("ALTER TABLE alerts ADD COLUMN urgent INTEGER NOT NULL DEFAULT 2")
             database.executescript(TABLES)
 
     @contextlib.contextmanager
@@ -152,6 +187,7 @@ class Store:
         changes: list[tuple[Alert, dict[str, Any], list[tuple]]],
         minutes: list[tuple[int, ...]],
         sensor: Mapping[str, Any],
+        hints: Iterable[tuple] = (),
     ) -> None:
         """Everything that happened in the last second, in one go."""
         with self.open() as database:
@@ -162,7 +198,9 @@ class Store:
                     alert.id = database.execute(NEW_ALERT, row | dict(known)).lastrowid
                 else:
                     database.execute(SAME_ALERT, row | {"id": alert.id})
-                database.executemany(EVIDENCE, [(alert.id, *one) for one in evidence])
+                table = FINDINGS if alert.kind in BY_RULES else EVIDENCE
+                database.executemany(table, [(alert.id, *one) for one in evidence])
+            database.executemany(FINDINGS, [(None, *one) for one in hints])
             database.executemany(MINUTES, minutes)
             database.executemany(SENSOR, sensor.items())
 
@@ -170,6 +208,7 @@ class Store:
         before = (now or time.time()) - DAYS * 86400
         with self.open() as database:
             database.execute("DELETE FROM alerts WHERE last_seen < ?", [before])
+            database.execute("DELETE FROM findings WHERE alert IS NULL AND time < ?", [before])
             database.execute("DELETE FROM minutes WHERE minute < ?", [before // 60])
 
     # What the page reads
@@ -187,7 +226,12 @@ class Store:
                 return None
             evidence = database.execute("SELECT * FROM evidence WHERE alert = ? ORDER BY begin LIMIT 200", [number])
             connections = [dict(one) | {"packets": json.loads(one["packets"])} for one in evidence]
-            return self._alert(row) | {"evidence": connections}
+            findings = database.execute("SELECT * FROM findings WHERE alert = ? ORDER BY time LIMIT 200", [number])
+            more = {
+                "findings": [dict(one) for one in findings],
+                "hints": [dict(one) for one in database.execute(HINTS, dict(row))],
+            }
+            return self._alert(row) | {"evidence": connections} | more
 
     @staticmethod
     def _alert(row: sqlite3.Row) -> dict[str, Any]:

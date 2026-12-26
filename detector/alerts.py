@@ -18,6 +18,7 @@ class Kind:
     name: str
     technique: str  # its number in MITRE ATT&CK, attack.mitre.org
     do_first: str
+    urgent: int = 2  # 1: when there is time, 2: today, 3: now
 
 
 KINDS = {
@@ -38,6 +39,7 @@ KINDS = {
         "T1499",
         "Check whether {target} still answers. Then block {source}, or limit how many connections one "
         "address may open.",
+        3,
     ),
     "web": Kind(
         "Attack on a website",
@@ -50,8 +52,41 @@ KINDS = {
         "T1071",
         "Disconnect {source}, because someone else may be controlling it. Then find the program that keeps "
         "calling {target}.",
+        3,
+    ),
+    # The kinds above are found by the model, and those below by the rules
+    "exploit": Kind(
+        "Attack on a known weakness",
+        "T1190",
+        "Look below at what {target} answered. If the attack worked, disconnect {target}, and look for new files, "
+        "programs and users on it. If not, install the update that closes this weakness, and block {source}.",
+    ),
+    "malware": Kind(
+        "Known malware",
+        "T1071",
+        "Disconnect {source} from the network, but don't switch it off. Then see which other computers talk "
+        "to {target}.",
+        3,
+    ),
+    "phishing": Kind(
+        "Phishing",
+        "T1566",
+        "Ask the person at {source} whether they typed in a password there. If they did, change it now, and "
+        "look for sign-ins with it.",
+    ),
+    "trap": Kind(
+        "Dangerous website",
+        "T1189",
+        "Ask the person at {source} what they opened or installed. Check {source} for new programs, and block "
+        "{target}.",
+    ),
+    "listed": Kind(
+        "Call to a known bad address",
+        "T1071",
+        "Find out which program on {source} called {target}. If nobody knows it, disconnect {source}.",
     ),
 }
+BY_RULES = ("exploit", "malware", "phishing", "trap", "listed")
 SERVICES = {
     21: "FTP",
     22: "SSH",
@@ -89,12 +124,16 @@ class Alert:
     raised: float | None = None  # these three are for the database
     id: int | None = None
     saved: int = 0
+    told: int = 0  # how urgent it was when somebody was told about it
 
     KEEP: ClassVar[int] = 200
 
-    def add(self, time: float, source: str, target: str, port: int, item: Any, silent: bool, sent: int) -> None:
+    def add(
+        self, time: float, source: str, target: str, port: int, item: Any, silent: bool, sent: int, more: bool = True
+    ) -> None:
+        """Adds a connection, or if "more" is false, one more thing about the last connection."""
         self.last = max(self.last, time)
-        self.count += 1
+        self.count += more
         self.silent += silent
         self.sent += sent
         tables: tuple[tuple[Counter, Any], ...] = (self.sources, source), (self.targets, target), (self.ports, port)
@@ -192,6 +231,16 @@ class Alerts:
         for one in waiting:
             alert.add(*one)
         del self.waiting[key]
+        return alert
+
+    def know(self, time: float, kind: str, source: str, target: str, port: int, item: Any, more: bool = True) -> Alert:
+        """The same for what a rule has found. The rules know what they are looking for, so once is enough."""
+        key: tuple = (kind, source) if kind in ("malware", "listed") else (kind, source, target)
+        alert = self.active.get(key)
+        if not alert or time - alert.last > self.quiet:
+            alert, more = Alert(kind, time, time), True
+            self.active[key] = alert
+        alert.add(time, source, target, port, item, silent=False, sent=1, more=more)
         return alert
 
     @staticmethod

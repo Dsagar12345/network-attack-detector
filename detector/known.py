@@ -1,0 +1,186 @@
+"""What does it mean when a rule is true? An alert, or only a hint that may explain another alert.
+
+The free rules of the community also say "this computer uses Dropbox" or "this looks unusual". In
+Suricata, that makes thousands of alerts a day, and nobody can read them. Here, only a rule that is
+sure about an attack raises one. And all attacks of one computer on another are the same alert, with
+the most important question answered first: did it work?
+"""
+
+import re
+from collections import Counter
+from typing import Any
+
+from .alerts import KINDS, SERVICES, Alert, duration
+from .language import Rule
+from .listener import Finding
+
+# Suricata's classes of rules, as far as they are about attacks
+MEANING = {
+    "web-application-attack": "exploit",
+    "attempted-admin": "exploit",
+    "attempted-user": "exploit",
+    "successful-admin": "exploit",
+    "successful-user": "exploit",
+    "shellcode-detect": "exploit",
+    "trojan-activity": "malware",
+    "command-and-control": "malware",
+    "domain-c2": "malware",
+    "coin-mining": "malware",
+    "exploit-kit": "malware",
+    "targeted-activity": "malware",
+    "credential-theft": "phishing",
+    "social-engineering": "phishing",
+}
+# The community sorts its rules into groups, and these say more than the class
+GROUPS = {
+    "malware": {"MALWARE", "MOBILE_MALWARE", "COINMINER", "WORM", "EXPLOIT_KIT", "CNC"},
+    "phishing": {"PHISHING"},
+    "exploit": {
+        "EXPLOIT", "WEB_SERVER", "WEB_SPECIFIC_APPS", "WEB_CLIENT", "SQL", "ACTIVEX", "ATTACK_RESPONSE", "SHELLCODE",
+        "NETBIOS", "RPC", "SCADA", "DOS", "FTP", "IMAP", "POP3", "SMTP", "VOIP", "TELNET", "TFTP", "SNMP", "MISC",
+    },
+}  # fmt: skip
+# Groups of rules in the community's collection that are about habits, or about addresses that call everybody
+WEAK = {
+    "INFO", "HUNTING", "POLICY", "GAMES", "CHAT", "P2P", "FILE_SHARING", "DYN_DNS", "TA_ABUSED_SERVICES", "TOR", "CINS",
+    "DROP", "COMPROMISED", "DNS", "JA3", "ADWARE_PUP", "USER_AGENTS", "REMOTE_ACCESS", "INAPPROPRIATE", "SCAN", "ICMP",
+}  # fmt: skip
+WORKED = {"successful-admin", "successful-user"}
+REFUSED = re.compile(r"30[1278]|40[013456]|41[0457]|421|501|505")  # the server says no, or that there is no such page
+
+
+def category(rule: Rule) -> str:
+    words = rule.message.split(None, 2)
+    return words[1] if len(words) > 2 and words[0] in ("ET", "ETPRO", "GPL") else ""
+
+
+def meaning(rule: Rule) -> str | None:
+    """The kind of alert, or None if it is only a hint."""
+    severity = rule.about.get("signature_severity", ["Major"])[0]
+    group = category(rule)
+    if group in WEAK or severity not in ("Major", "Critical") or rule.about.get("confidence") == ["Low"]:
+        return None
+    kind = MEANING.get(rule.kind)
+    if kind:
+        kind = next((name for name, groups in GROUPS.items() if group in groups), kind)
+    if kind == "exploit" and rule.back and rule.kind not in WORKED:  # here, the server attacks its visitor
+        return "trap" if rule.about.get("confidence") == ["High"] else None
+    return "listed" if kind and not rule.parts else kind
+
+
+def title(rule: Rule) -> str:
+    """What the rule is about, without the groups and numbers in front of it."""
+    text = rule.message.split(None, 2)[2] if category(rule) else rule.message
+    return re.sub(r"^CVE-\d+-\d+ (?:attack|worked), ", "", text)
+
+
+def cves(rule: Rule) -> list[str]:
+    named = [name.replace("_", "-") for name in rule.about.get("cve", [])]
+    named += [
+        "CVE-" + one.split(",")[1].strip().removeprefix("CVE-") for one in rule.references if one.startswith("cve,")
+    ]
+    return sorted(set(named))
+
+
+def technique(rule: Rule) -> str:
+    """Its number in MITRE ATT&CK, like T1059.004."""
+    return rule.about.get("mitre_technique_id", [""])[0].replace("_", ".")
+
+
+def urgent(alert: Alert) -> int:
+    """How soon should somebody look at it? 3 is now, and 1 is when there is time."""
+    if alert.kind != "exploit":
+        return KINDS[alert.kind].urgent
+    if any(finding.rule.kind in WORKED for finding in alert.items):
+        return 3
+    answers = [finding.exchange.answer for finding in alert.items if finding.exchange]
+    return 1 if answers and all(REFUSED.match(answer) for answer in answers) else 2
+
+
+def names(alert: Alert) -> list[str]:
+    """The weaknesses, or what the rules call it. The most frequent one comes first."""
+    weaknesses, titles = Counter[str](), Counter[str]()
+    for finding in alert.items:
+        weaknesses.update(cves(finding.rule))
+        titles[title(finding.rule)] += 1
+    found = weaknesses if weaknesses and alert.kind == "exploit" else titles
+    return [name for name, _ in found.most_common()]
+
+
+def some(names: list[str], most: int = 4) -> str:
+    """a, b and c"""
+    if len(names) > most:
+        return ", ".join(names[: most - 1]) + f" and {len(names) - most + 1} others"
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
+def success(alert: Alert, port: int) -> str:
+    """Which of the attacks worked? The answer that shows it belongs to a request, or at least to a connection."""
+    worked = next(finding for finding in alert.items if finding.rule.kind in WORKED)
+    same = [one for one in alert.items if one.exchange is worked.exchange and one.connection is worked.connection]
+    found = list(dict.fromkeys(name for one in same for name in cves(one.rule)))
+    where = "" if worked.connection.port == port else f" on port {worked.connection.port}"
+    return f"{some(found) if found else 'One of them'} worked{where}."
+
+
+def detail(alert: Alert) -> str:
+    """What happened, in a few sentences."""
+    source, target, port = alert.usual()
+    service = f"port {port}" + (f" ({SERVICES[port]})" if port in SERVICES else "")
+    took, what = duration(alert.last - alert.first), some(names(alert))
+    if alert.kind == "exploit":
+        requests = {id(finding.exchange or finding.connection) for finding in alert.items}
+        once, level = len(requests) == 1, urgent(alert)
+        if level == 3:
+            end = "It worked." if once else success(alert, port)
+        elif level == 1:
+            end = "The server refused it." if once else "The server refused all of them."
+        else:
+            end = f"It is not clear whether {'it' if once else 'one of them'} worked."
+        times = "" if once else f" {len(requests)} times in {took}"
+        return f"{source} attacked {service} of {target}{times}: {what}. {end}"
+    whom = f"{target}, {service}" if len(alert.targets) == 1 else f"{len(alert.targets):,} addresses, such as {target}"
+    times = "" if alert.count == 1 else f", {alert.count:,} times in {took}"
+    if alert.kind == "malware":
+        return f"{source} talked with {whom}{times}. A rule knows this as malware: {what}."
+    if alert.kind == "trap":
+        return f"{source} got something dangerous from {target}, {service}{times}: {what}."
+    if alert.kind == "phishing":
+        return f"{source} opened a page at {target} that looks like one for stealing passwords: {what}."
+    return f"{source} called {whom}{times}. This is on a list of bad addresses: {what}."
+
+
+def thing(alert: Alert) -> str:
+    """What a person has to judge only once."""
+    source, target, port = alert.usual()
+    if alert.kind == "exploit":
+        return f"exploit by {source} at {target} port {port}"
+    return f"{alert.kind} rule {alert.items[0].rule.sid} " + (
+        f"at {target}" if len(alert.targets) == 1 else f"on {source}"
+    )
+
+
+def row(alert: Alert) -> dict[str, Any]:
+    return {"thing": thing(alert), "detail": detail(alert), "urgent": urgent(alert), "score": 1.0, "reasons": "{}"}
+
+
+def evidence(finding: Finding, source: str, target: str) -> tuple:
+    """One thing that a rule has noticed, as the page shows it."""
+    rule, connection, exchange = finding.rule, finding.connection, finding.exchange
+    return (
+        finding.time,
+        source,
+        connection.source_port,
+        target,
+        connection.port,
+        rule.sid,
+        title(rule),
+        ",".join(cves(rule)),
+        technique(rule),
+        rule.kind in WORKED,
+        rule.about.get("exploited_since", [""])[0].replace("_", "-"),
+        rule.about.get("ransomware") == ["Known"],
+        exchange.request if exchange else finding.about,
+        finding.trick,
+        exchange.answer if exchange else "",
+    )

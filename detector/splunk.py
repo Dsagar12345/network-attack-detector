@@ -41,6 +41,7 @@ def message(alert: dict[str, Any]) -> dict[str, Any]:
         "sensor": "network",
         "dest": alert["target"],
         "score": round(alert["score"], 2),
+        "urgent": alert["urgent"],
     }
 
 

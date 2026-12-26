@@ -22,7 +22,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .alerts import KINDS, SERVICES
+from .alerts import BY_RULES, KINDS, SERVICES
 from .features import FIRST_PACKETS
 from .store import Store
 
@@ -76,6 +76,11 @@ def amount(size: float) -> str:
     return f"{size:,.1f} GB"
 
 
+def since(date: str) -> str:
+    """2021-11-03 as November 2021"""
+    return time.strftime("%B %Y", time.strptime(date, "%Y-%m-%d"))
+
+
 def level(count: int) -> int:
     """How dark a minute is: one step for each power of ten."""
     return min(5, int(math.log10(count)) + 1) if count else 0
@@ -85,8 +90,8 @@ TEMPLATES = jinja2.Environment(
     loader=jinja2.FileSystemLoader(WEB), autoescape=True, trim_blocks=True, lstrip_blocks=True
 )
 TEMPLATES.globals.update(
-    KINDS=KINDS, SERVICES=SERVICES, FIRST_PACKETS=FIRST_PACKETS, LIMIT=SILENT,
-    bars=bars, clock=clock, day=day, number=number, amount=amount, level=level,
+    KINDS=KINDS, BY_RULES=BY_RULES, SERVICES=SERVICES, FIRST_PACKETS=FIRST_PACKETS, LIMIT=SILENT,
+    bars=bars, clock=clock, day=day, number=number, amount=amount, level=level, since=since,
 )  # fmt: skip
 
 
@@ -99,7 +104,9 @@ def state(store: Store) -> dict[str, Any]:
 def overview(store: Store, **look: Any) -> str:
     alerts = store.alerts()
     for alert in alerts[:50]:
-        alert["evidence"] = (store.alert(alert["id"]) or {"evidence": []})["evidence"][:3]
+        whole = store.alert(alert["id"]) or {"evidence": [], "findings": []}
+        alert["evidence"] = whole["evidence"][:3]
+        alert["names"] = list(dict.fromkeys(one["cve"].split(",")[0] or one["title"] for one in whole["findings"]))
     page = TEMPLATES.get_template("overview.html")
     seen = {"traffic": store.traffic(), "totals": store.totals(), "unsure": store.unsure()}
     return page.render(alerts=alerts, **seen, **state(store), **look)
@@ -109,8 +116,9 @@ def one_alert(store: Store, number: int, **look: Any) -> str | None:
     alert = store.alert(number)
     if alert is None:
         return None
-    page, ordinary = TEMPLATES.get_template("alert.html"), ORDINARY.get(str(alert["port"]))
-    return page.render(alert=alert, kind=KINDS[alert["kind"]], ordinary=ordinary, **state(store), **look)
+    page, ordinary, kind = TEMPLATES.get_template("alert.html"), ORDINARY.get(str(alert["port"])), KINDS[alert["kind"]]
+    techniques = [kind.technique, *sorted({one["technique"] for one in alert["findings"]} - {"", kind.technique})]
+    return page.render(alert=alert, kind=kind, techniques=techniques, ordinary=ordinary, **state(store), **look)
 
 
 def export(store: Store, to: pathlib.Path) -> None:
@@ -134,6 +142,14 @@ def metrics(store: Store) -> str:
         ("connections_total", "counter", sensor.get("connections", 0), "Connections that the model has judged"),
         ("suspicious_total", "counter", sensor.get("suspicious", 0), "Connections that it found suspicious"),
         ("unsure_total", "counter", sensor.get("unsure", 0), "Connections that it wasn't sure about"),
+        ("rules", "gauge", sensor.get("rules", 0), "Rules for known attacks that are in use"),
+        (
+            "messages_given_up_total",
+            "counter",
+            sensor.get("given_up", 0),
+            "Messages that took the rules too long, or made no sense at all",
+        ),
+        ("connections_unheard_total", "counter", sensor.get("unheard", 0), "Connections that were too much to read"),
     ]
     lines = []
     for name, kind, value, about in values:

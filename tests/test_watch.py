@@ -63,6 +63,15 @@ def test_an_attacker_who_does_two_things(sensor, first, kind):
     assert alerts["web"] > 40, "if only a few of its connections are suspicious, the next run may miss it"
 
 
+def test_recordings_in_the_wrong_order(sensor):
+    """If the second recording is older than the first, its clock must not stand still."""
+    sensor.recording(pcap(play("1-port-scan", begin=500_000)))
+    sensor.recording(pcap(play("1-port-scan", begin=2000)))
+    alerts = sorted(sensor.store.alerts(), key=lambda alert: alert["first_seen"])
+    assert [alert["first_seen"] // 1000 for alert in alerts] == [2, 500]
+    assert all(alert["raised"] - alert["first_seen"] < 60 for alert in alerts)
+
+
 def scan(begin, ports=400):
     packets = []
     for port in range(1, ports + 1):

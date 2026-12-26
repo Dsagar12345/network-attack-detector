@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "drawing.html" import drawing with context %}
 {% set open = alerts | rejectattr("verdict") | list %}
+{% set now = open | selectattr("urgent", "equalto", 3) | list %}
 {% block main %}
 <h1>
   {%- if not alerts %}Nothing suspicious so far
@@ -8,6 +9,8 @@
   {%- elif open | length == 1 %}One alert is waiting for you
   {%- else %}{{ open | length }} alerts are waiting for you{% endif -%}
 </h1>
+{% if now %}<p class="detail">{% if open | length == 1 %}It shouldn't wait.{% elif now | length == open | length %}None of them should wait.{% elif now | length == 1 %}One of them shouldn't wait.{% else %}{{ now | length }} of them shouldn't wait.{% endif %}</p>
+{% endif %}
 <p>{{ "{:,}".format(totals.connections) }} connections have been checked. {% if totals.suspicious %}{{ "{:,}".format(totals.suspicious) }} of them were suspicious.{% else %}None of them was suspicious.{% endif %}</p>
 {% if not alerts and not recorded %}
 <p>If this is the lab, start an attack: <code>docker compose exec kali attack 1</code></p>
@@ -15,16 +18,16 @@
 
 {% if alerts %}
 <table class="alerts">
-  <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">From</th><th scope="col">To</th><th scope="col" class="count">Connections</th><th scope="col">What they look like</th></tr></thead>
+  <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">From</th><th scope="col">To</th><th scope="col" class="count">Connections</th><th scope="col">What it looks like</th></tr></thead>
   <tbody>
   {% for alert in alerts %}
   <tr{% if alert.verdict %} class="decided"{% endif %}>
     <td class="when">{{ clock(alert.first_seen) }}</td>
-    <td class="what"><a href="{{ link(alert.id) if link else '/alert/%d' % alert.id }}">{{ KINDS[alert.kind].name }}</a>{% if alert.verdict %}<br><small>You said: {{ alert.verdict }}</small>{% endif %}</td>
+    <td class="what"><a href="{{ link(alert.id) if link else '/alert/%d' % alert.id }}">{{ KINDS[alert.kind].name }}</a>{% if alert.verdict %}<br><small>You said: {{ alert.verdict }}</small>{% elif alert.urgent == 3 %}<br><strong class="now">Look at it now</strong>{% elif alert.urgent == 1 %}<br><small>It can wait</small>{% endif %}</td>
     <td class="from">{{ alert.source }}</td>
     <td class="to">{{ alert.target }}<small>{% if alert.kind != "scan" %}port {{ alert.port }}{% if alert.port in SERVICES %} ({{ SERVICES[alert.port] }}){% endif %}{% else %}many ports{% endif %}</small></td>
     <td class="count">{{ "{:,}".format(alert.connections) }}</td>
-    <td class="look">{% if alert.evidence %}{{ drawing(alert.evidence, 4, 16) }}{% endif %}</td>
+    <td class="look">{% if alert.evidence %}{{ drawing(alert.evidence, 4, 16) }}{% elif alert.names %}{% for name in alert.names[:2] %}<span>{{ name }}</span>{% endfor %}{% if alert.names | length > 2 %}<small>and {{ alert.names | length - 2 }} more</small>{% endif %}{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
@@ -51,6 +54,7 @@
 <dl>
   <div><dt>Seen</dt><dd>{{ "{:,}".format(sensor.packets) }} packets, {{ amount(totals.bytes) }} since it started to keep records</dd></div>
   <div><dt>Lost</dt><dd>{% if sensor.lost %}<strong>{{ "{:,}".format(sensor.lost) }} packets, because there were more than it could read</strong>{% else %}no packets{% endif %}</dd></div>
+  <div><dt>Rules</dt><dd>{% if sensor.rules %}{{ "{:,}".format(sensor.rules) }} for known attacks{% else %}none, so the sensor doesn't read what is said{% endif %}</dd></div>
   <div><dt>Model</dt><dd>trained on {{ sensor.trained }}. An alert needs a score of {{ sensor.threshold }}</dd></div>
   <div><dt>This network</dt><dd>
     {%- if unsure is none %}too few connections to say whether the model knows networks like this one

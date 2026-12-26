@@ -24,13 +24,19 @@ from typing import Any, BinaryIO, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from .alerts import KINDS, Alert, Alerts
+from . import known
+from .alerts import BY_RULES, KINDS, Alert, Alerts
 from .capture import Capture
 from .connections import BACK, FIN, RST, SYN, Connection, Meter
 from .features import FIRST_PACKETS, NAMES
+from .listener import Finding, Listener
 from .model import UNSURE, Model
 from .packets import NotARecording, read
+from .rules import Rules
 from .store import Store
+
+RULES = pathlib.Path(__file__).parent.parent / "rules"
+PATIENCE = 3  # seconds. So long, an alert waits for what the server answers
 
 SECONDS, SENT, RECEIVED, REQUESTS = (
     NAMES.index(name) for name in ("seconds", "bytes from source", "bytes from target", "data packets from source")
@@ -38,14 +44,69 @@ SECONDS, SENT, RECEIVED, REQUESTS = (
 
 
 class Detector:
-    """Packets go into the meter, and alerts come out."""
+    """Packets go into the meter, and alerts come out.
 
-    def __init__(self, model: Model) -> None:
-        self.model, self.meter, self.alerts = model, Meter(), Alerts()
+    The model looks at every connection from outside, and finds attacks that nobody has described yet.
+    The rules read what is said, and find the known ones. Without rules, nothing is read.
+    """
+
+    def __init__(self, model: Model, rules: Rules | None = None) -> None:
+        self.model, self.meter, self.alerts = model, Meter(listens=rules is not None), Alerts()
+        self.listener = Listener(rules) if rules else None
+        self.findings: list[Finding] = []
+        self.hints: list[tuple] = []
+        self.hinted: dict[tuple, float] = {}
+        self.latest: Connection | None = None  # the last one with a finding
         self.changed: dict[int, Alert] = {}
         self.minutes: dict[int, list[int]] = {}
         self.judged = Counter(connections=0, suspicious=0, unsure=0)
         self.counted = 0, 0
+
+    def start_over(self) -> None:
+        """The next recording is from an earlier time, so nothing that happened until now belongs to it."""
+        self.meter.start_over()
+        self.alerts, self.hinted = Alerts(), {}
+        if self.listener:
+            self.listener.rules.start_over()
+
+    def hear(self) -> None:
+        """Reads what was said since the last time. Meanwhile, no packet may come in."""
+        if self.listener:
+            self.findings += self.listener.listen(*self.meter.heard())
+
+    def know(self, everything: bool = False) -> list[Alert]:
+        """Goes through what the rules have found, and returns the alerts that are new."""
+        now, new, waiting = self.meter.now, list[Alert](), list[Finding]()
+        for finding in self.findings:
+            if finding.exchange and not finding.exchange.answer and now - finding.time < PATIENCE and not everything:
+                waiting.append(finding)
+                continue
+            c, kind = finding.connection, known.meaning(finding.rule)
+            source, target = address(c.source), address(c.target)
+            if not kind:
+                key = finding.rule.sid, source, target
+                if finding.time - self.hinted.get(key, 0) > 600:  # the same hint once in ten minutes is enough
+                    self.hinted[key] = finding.time
+                    self.hints.append(known.evidence(finding, source, target))
+                continue
+            more = finding.connection is not self.latest
+            self.latest = finding.connection
+            alert = self.alerts.know(finding.time, kind, source, target, c.port, finding, more)
+            if alert.raised is None:
+                alert.raised = now
+            self.changed[id(alert)] = alert
+        for alert in self.changed.values():  # tell again if it turns out that the attack worked
+            if (
+                alert.kind in BY_RULES
+                and known.urgent(alert) > (alert.told or 0)
+                and (not alert.told or known.urgent(alert) == 3)
+            ):
+                alert.told = known.urgent(alert)
+                new.append(alert)
+        self.findings = waiting
+        if len(self.hinted) > 100_000:
+            self.hinted = {key: when for key, when in self.hinted.items() if when > now - 600}
+        return new
 
     def judge(self, connections: list[Connection]) -> list[Alert]:
         """Looks at connections that have ended, and returns the alerts that are new."""
@@ -86,7 +147,14 @@ class Detector:
         """What changed since the last time, ready for the database."""
         changes = []
         for alert in self.changed.values():
-            changes.append((alert, self.row(alert), [evidence(*item) for item in alert.items[alert.saved :]]))
+            some = alert.items[alert.saved :]
+            if alert.kind in BY_RULES:
+                proof = [
+                    known.evidence(one, address(one.connection.source), address(one.connection.target)) for one in some
+                ]
+            else:
+                proof = [evidence(*item) for item in some]
+            changes.append((alert, self.row(alert), proof))
             alert.saved = len(alert.items)
         minutes = [(minute, *counts) for minute, counts in self.minutes.items()]
         self.changed, self.minutes = {}, {}
@@ -95,10 +163,8 @@ class Detector:
     def row(self, alert: Alert) -> dict[str, Any]:
         """What the database keeps of an alert."""
         source, target, port = alert.usual()
-        some = np.array([numbers for _, numbers, _ in alert.items[-20:]])
-        return {
+        both = {
             "kind": alert.kind,
-            "thing": alert.thing(),
             "source": source,
             "target": target,
             "port": port,
@@ -106,6 +172,13 @@ class Detector:
             "last_seen": alert.last,
             "raised": alert.raised,
             "connections": alert.count,
+        }
+        if alert.kind in BY_RULES:
+            return both | known.row(alert)
+        some = np.array([numbers for _, numbers, _ in alert.items[-20:]])
+        return both | {
+            "thing": alert.thing(),
+            "urgent": KINDS[alert.kind].urgent,
             "score": sum(score for *_, score in alert.items) / len(alert.items),
             "detail": alert.detail(),
             "reasons": json.dumps(self.model.reasons(some, None if alert.kind == "scan" else port)),
@@ -143,18 +216,19 @@ class Sensor:
         self.detector, self.store, self.source, self.tell = detector, store, source, tell
         self.capture: Capture | None = None
         self.saved, self.raised = 0.0, Counter[str]()
+        self.reading: threading.Thread | None = None
 
     def step(self, connections: list[Connection], save: bool = False) -> None:
-        for alert in self.detector.judge(connections):
-            self.raised[alert.kind] += 1
-            self.tell(
-                f"{time.strftime('%H:%M:%S', time.localtime(alert.raised))}  {KINDS[alert.kind].name}: {alert.detail()}"
-            )
+        for alert in self.detector.know(everything=save) + self.detector.judge(connections):
+            self.raised[alert.kind] += alert.id is None
+            what = known.detail(alert) if alert.kind in BY_RULES else alert.detail()
+            self.tell(f"{time.strftime('%H:%M:%S', time.localtime(alert.raised))}  {KINDS[alert.kind].name}: {what}")
         if save or time.monotonic() - self.saved > 1:
             self.save()
 
     def save(self) -> None:
-        meter = self.detector.meter
+        meter, listener = self.detector.meter, self.detector.listener
+        hints, self.detector.hints = self.detector.hints, []
         self.store.save(
             *self.detector.news(),
             {
@@ -170,21 +244,50 @@ class Sensor:
                 **self.detector.judged,
                 "trained": self.detector.model.card["trained"],
                 "threshold": self.detector.model.threshold,
+                "rules": len(listener.rules.all) if listener else 0,
+                "given_up": listener.rules.given_up + listener.failed if listener else 0,
+                "unheard": meter.unheard,
             },
+            hints,
         )
         self.saved = time.monotonic()
 
     def recording(self, file: BinaryIO) -> None:
         """Goes through a recording as fast as it can. Every second of the recording is one step."""
-        meter, next_step = self.detector.meter, 0.0
+        detector, meter, next_step, before = self.detector, self.detector.meter, 0.0, self.detector.meter.now
         try:
             for packet in read(file):
+                if packet[0] < before:  # it was recorded before the last one
+                    detector.start_over()
+                before = 0.0  # only the first packet tells
                 meter.add(*packet)
                 if meter.now >= next_step:
-                    self.step(meter.finished())
+                    connections = meter.finished()
+                    detector.hear()
+                    self.step(connections)
                     next_step = meter.now + 1
+                elif meter.urgent:
+                    detector.hear()
         finally:  # if the recording is damaged, everything before that still counts
-            self.step(meter.finished(everything=True), save=True)
+            connections = meter.finished(everything=True)
+            detector.hear()
+            self.step(connections, save=True)
+
+    def look_for_rules(self, lock: threading.Lock) -> None:
+        """Takes over new rules without a break. Reading them takes a few seconds, so that happens on the side."""
+        listener = self.detector.listener
+        if not listener or not listener.rules.changed() or (self.reading and self.reading.is_alive()):
+            return
+        old = listener.rules
+
+        def read_them() -> None:
+            new = Rules(old.variables).load(*old.paths)
+            with lock:
+                new.counts, new.marks, listener.rules = old.counts, old.marks, new
+            self.tell(f"The rules have changed. Now there are {len(new.all):,} for known attacks.")
+
+        self.reading = threading.Thread(target=read_them, daemon=True)
+        self.reading.start()
 
     def live(self, packets: BinaryIO) -> None:
         """One thread takes in the packets, and this one judges the connections once a second."""
@@ -196,6 +299,8 @@ class Sensor:
                 for packet in read(packets):
                     with lock:
                         meter.add(*packet)
+                        if meter.urgent:
+                            self.detector.hear()
             except Exception as error:  # noqa: BLE001 - whatever it is, the other thread has to know
                 failed.append(error)
 
@@ -207,12 +312,19 @@ class Sensor:
             with lock:
                 meter.add(time.time() - 2, b"", 0)  # time passes, even if no packet comes
                 connections = meter.finished()
+                self.detector.hear()
             self.step(connections)
             if turn % 10 == 0 and self.capture:
                 self.capture.ask_for_losses()
+            if turn % 30 == 0:
+                self.look_for_rules(lock)
             if turn % 3600 == 0:
                 self.store.clean_up()
-        self.step(meter.finished(everything=True), save=True)
+                if self.detector.listener:
+                    self.detector.listener.rules.forget(meter.now)
+        connections = meter.finished(everything=True)
+        self.detector.hear()
+        self.step(connections, save=True)
         if failed:
             raise failed[0]
 
@@ -229,7 +341,7 @@ def watch(sensor: Sensor, sources: list[str]) -> None:
         packets, alerts = sensor.detector.meter.packets, sum(sensor.raised.values())
         print(f"{packets:,} packets in {time.time() - begin:.0f} s, {alerts} alerts.")
     else:
-        sensor.capture = Capture(sources[0])
+        sensor.capture = Capture(sources[0], whole=sensor.detector.listener is not None)
         print(f"Watching {sources[0]}. Press Ctrl+C to stop.", flush=True)
         try:
             sensor.live(sensor.capture.packets)
@@ -245,11 +357,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("source", nargs="+", help="a network card, one or more recordings, or - for standard input")
     parser.add_argument("--database", type=pathlib.Path, default=pathlib.Path("detector.db"))
+    parser.add_argument("--rules", type=pathlib.Path, action="append", help="folders with rules (default: rules)")
+    parser.add_argument("--no-rules", action="store_true", help="look only at the packets' headers, and read nothing")
+    parser.add_argument("--home", help='your networks, like "10.1.0.0/16,192.168.7.0/24" (default: all private ones)')
     args = parser.parse_args()
     try:
         store = Store(args.database)
         what = args.source[0] if len(args.source) == 1 else f"{len(args.source)} recordings"
-        sensor = Sensor(Detector(Model()), store, what, lambda text: print(text, flush=True))
+        rules = None
+        if not args.no_rules:
+            rules = Rules({"HOME_NET": f"[{args.home}]"} if args.home else None).load(*(args.rules or [RULES]))
+            print(f"{len(rules.all):,} rules for known attacks.", flush=True)
+        sensor = Sensor(Detector(Model(), rules), store, what, lambda text: print(text, flush=True))
         watch(sensor, args.source)
     except sqlite3.OperationalError as error:
         sys.exit(f"{args.database}: {error}")

@@ -2,11 +2,35 @@
 {% from "drawing.html" import drawing with context %}
 {% block title %}{{ kind.name }} from {{ alert.source }}{% endblock %}
 {% block main %}
-<p class="about">{{ day(alert.first_seen) }}, {{ clock(alert.first_seen, True) }} to {{ clock(alert.last_seen, True) }}. <a href="https://attack.mitre.org/techniques/{{ kind.technique }}/">MITRE ATT&amp;CK {{ kind.technique }}</a></p>
+<p class="about">{{ day(alert.first_seen) }}, {{ clock(alert.first_seen, True) }} to {{ clock(alert.last_seen, True) }}. MITRE ATT&amp;CK {% for technique in techniques %}<a href="https://attack.mitre.org/techniques/{{ technique.replace(".", "/") }}/">{{ technique }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
 <h1>{{ kind.name }}</h1>
 <p class="detail">{{ alert.detail }}</p>
 <p class="first"><strong>Do this first.</strong> {{ kind.do_first.format(source=alert.source, target=alert.target) }}</p>
 
+{% if alert.kind in BY_RULES %}
+<h2>What the rules noticed</h2>
+{% if alert.findings | selectattr("exploited") | list %}<p>CISA, the cyber defence agency of the USA, keeps a list of the weaknesses that attackers really use.</p>
+{% endif %}
+<div class="wide">
+<table class="connections findings">
+  <thead><tr><th scope="col">Time</th><th scope="col">What it is</th><th scope="col">What was asked</th><th scope="col">What the server said</th></tr></thead>
+  <tbody>
+  {% for one in alert.findings[:40] %}
+  <tr{% if one.worked %} class="worked"{% endif %}>
+    <td>{{ clock(one.time, True) }}</td>
+    <td>{% if one.worked %}<strong class="now">{{ one.title }}</strong>{% else %}{{ one.title }}{% endif %}<small>
+      {%- for cve in one.cve.split(",") if cve %}<a href="https://nvd.nist.gov/vuln/detail/{{ cve }}">{{ cve }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+      {%- if one.exploited %}. On CISA's list since {{ since(one.exploited) }}{% if one.ransomware %}, and used for ransomware{% endif %}{% endif -%}
+    </small></td>
+    <td class="said">{{ one.asked or "–" }}{% if one.trick %}<small>{{ one.trick }}</small>{% endif %}</td>
+    <td class="said">{{ one.answer or "nothing that can be read" }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if alert.findings | length > 40 %}<p class="about">The first 40.</p>{% endif %}
+{% else %}
 <h2>What it looks like</h2>
 <p>Every row is a connection, and every bar a packet. Orange went from the caller to the server, and green came back. The bigger the packet, the taller the bar. Pale ones carry no data.</p>
 <div class="compare">
@@ -42,6 +66,17 @@
 </div>
 {% if alert.connections > 20 %}<p class="about">The first 20 of {{ "{:,}".format(alert.connections) }}.</p>{% endif %}
 
+{% endif %}
+{% if alert.hints %}
+<h2>What else was noticed</h2>
+<p>These rules aren't sure enough for an alert. They are about the same two computers, within an hour.</p>
+<ul>
+  {% for one in alert.hints %}
+  <li>{{ clock(one.time) }}: {{ one.title }}{% if one.times > 1 %}, {{ one.times }} times{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
 {% if not recorded %}
 <form method="post" action="/alert/{{ alert.id }}">
   <h2>{% if alert.verdict %}You said that it is {{ "an attack" if alert.verdict == "attack" else "harmless" }}{% else %}What do you say?{% endif %}</h2>
@@ -49,7 +84,7 @@
   <textarea id="note" name="note" rows="2" maxlength="2000">{{ alert.note or "" }}</textarea>
   <button class="main" name="verdict" value="attack">It is an attack</button>
   <button name="verdict" value="harmless">It is harmless</button>
-  <p class="about">If it is harmless, the detector won't ask you about {% if alert.kind == "control" %}calls to {{ alert.target }}, port {{ alert.port }} again{% elif alert.kind == "scan" %}scans by {{ alert.source }} again{% else %}{{ alert.source }} and port {{ alert.port }} of {{ alert.target }} again{% endif %}.</p>
+  <p class="about">If it is harmless, the detector won't ask you about {% if alert.kind == "control" %}calls to {{ alert.target }}, port {{ alert.port }} again{% elif alert.kind == "scan" %}scans by {{ alert.source }} again{% elif alert.kind in BY_RULES and alert.kind != "exploit" %}this rule and {{ alert.target if " at " in alert.thing else alert.source }} again{% else %}{{ alert.source }} and port {{ alert.port }} of {{ alert.target }} again{% endif %}.</p>
 </form>
 {% endif %}
 {% endblock %}
