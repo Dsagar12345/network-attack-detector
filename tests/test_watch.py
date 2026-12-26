@@ -16,6 +16,7 @@ from handmade import ACK, RST, SYN, Talk, pcap
 
 from detector.features import NAMES
 from detector.model import FOLDER, Model
+from detector.packets import read
 from detector.store import Store
 from detector.watch import Detector, Sensor
 
@@ -33,16 +34,33 @@ def sensor(model, tmp_path):
     return Sensor(Detector(model), Store(tmp_path / "test.db"), "test", tell=lambda text: None)
 
 
-@pytest.mark.parametrize("name", EXPECTED)
-def test_recording(sensor, name):
+def play(name, begin=1000.0, slower=1.0):
+    """The packets of a recording, as if it had begun at another time, on a slower or faster computer."""
     with gzip.open(RECORDINGS / f"{name}.pcap.gz") as file:
-        sensor.recording(file)
+        packets = [(when, frame) for when, frame, _ in read(file)]
+    return [(begin + (when - packets[0][0]) * slower, frame) for when, frame in packets]
+
+
+@pytest.mark.parametrize("slower", [1, 4, 0.25], ids=["as recorded", "four times slower", "four times faster"])
+@pytest.mark.parametrize("name", EXPECTED)
+def test_recording(sensor, name, slower):
+    sensor.recording(pcap(play(name, slower=slower)))
     alerts = sensor.store.alerts()
     assert sorted({alert["kind"] for alert in alerts}) == sorted(EXPECTED[name]["alerts"]), [
         alert["detail"] for alert in alerts
     ]
     for alert in alerts:
         assert (alert["source"], alert["target"]) == tuple(EXPECTED[name]["from_to"])
+
+
+@pytest.mark.parametrize("first, kind", [("1-port-scan", "scan"), ("5-denial-of-service", "dos")])
+def test_an_attacker_who_does_two_things(sensor, first, kind):
+    """Ten seconds after the first attack, it is the website's turn. That has to be an alert of its own."""
+    packets = play(first)
+    sensor.recording(pcap(packets + play("2-attack-on-the-website", begin=packets[-1][0] + 10)))
+    alerts = {alert["kind"]: alert["connections"] for alert in sensor.store.alerts()}
+    assert set(alerts) == {kind, "web"}
+    assert alerts["web"] > 40, "if only a few of its connections are suspicious, the next run may miss it"
 
 
 def scan(begin, ports=400):

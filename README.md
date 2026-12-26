@@ -44,7 +44,7 @@ flowchart LR
 
 1. **The meter** puts the packets of each connection together, and notes for each one how big it was, when it came and who sent it. It is written in plain Python, and it still goes through more than 500,000 packets a second on one processor core.
 2. **41 numbers** describe a connection, for example how much the packet sizes vary. 11 of them are about what happened around it: how many computers did the same address call in the last minute? How regular are its calls? The model gets no address, no port and no time of day, because it would only learn those of the training data by heart.
-3. **A random forest** says which kind of attack this is, or that it is harmless. It is an old and simple kind of model, but [neither of the two neural networks was better](#which-model-is-the-best).
+3. **A random forest** says which kind of attack this is, or that it is harmless. It is an old and simple kind of model, but [two neural networks weren't clearly better](#which-model-is-the-best).
 4. **An alert** needs three suspicious connections within ten minutes. Everything that follows goes into the same alert, so an attack with 60,000 connections is one alert and not 60,000.
 
 The page shows for each alert what happened, which numbers made the model suspicious, and what to do first. [docs/attacks.md](docs/attacks.md) explains the five kinds of attack, and what the detector misses.
