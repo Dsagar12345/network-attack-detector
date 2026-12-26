@@ -6,6 +6,7 @@ sure about an attack raises one. And all attacks of one computer on another are 
 the most important question answered first: did it work?
 """
 
+import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -100,11 +101,15 @@ class Tally:
     requests: int = 0
     weaknesses: Counter[str] = field(default_factory=Counter)
     titles: Counter[str] = field(default_factory=Counter)
+    unnumbered: Counter[str] = field(default_factory=Counter)  # attacks on weaknesses without a CVE number
     recent: dict[int, list[Finding]] = field(default_factory=dict)  # what was found for each of the last requests
 
     def add(self, finding: Finding, alert: Alert) -> None:
-        self.weaknesses.update(cves(finding.rule))
-        self.titles[title(finding.rule)] += 1
+        weaknesses, words = cves(finding.rule), title(finding.rule)
+        self.weaknesses.update(weaknesses)
+        self.titles[words] += 1
+        if not weaknesses and finding.rule.kind not in WORKED:
+            self.unnumbered[words] += 1
         request = id(finding.exchange or finding.connection)
         if request not in self.recent:
             self.requests += finding.sure  # or it is only the consequence of one that was counted already
@@ -207,7 +212,10 @@ def thing(alert: Alert) -> str:
 
 
 def row(alert: Alert) -> dict[str, Any]:
-    return {"thing": thing(alert), "detail": detail(alert), "urgent": urgent(alert), "score": 1.0, "reasons": "{}"}
+    """What the database keeps. Other programs want to know all weaknesses, also if there are hundreds."""
+    tried = {"weaknesses": sorted(alert.tally.weaknesses), "unnumbered": sorted(alert.tally.unnumbered)}
+    told = {"thing": thing(alert), "detail": detail(alert), "urgent": urgent(alert), "score": 1.0}
+    return told | {"reasons": json.dumps(tried if alert.kind == "exploit" else {})}
 
 
 def evidence(finding: Finding, source: str, target: str) -> tuple:

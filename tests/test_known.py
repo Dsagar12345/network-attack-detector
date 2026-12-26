@@ -259,6 +259,7 @@ def test_the_one_that_matters_cannot_hide_behind_hundreds_that_fail(watch, answe
     assert f"attacked port 80 (web) of 10.0.0.80 {len(said)} times in" in alert["detail"]
     kept = store.alert(alert["id"])["findings"]
     assert 200 <= len(kept) <= 400, "a flood must not fill the disk"
+    assert len(alert["reasons"]["weaknesses"]) > 250, "but every weakness is named"
     text = open_page(store, f"/alert/{alert['id']}")
     assert "Only 40 are shown here" in text
     assert ("The attack worked: the answer has the file with all users" in text) == (urgent == 3)
