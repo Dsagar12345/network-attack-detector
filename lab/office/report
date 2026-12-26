@@ -33,13 +33,22 @@ def last_runs():
     return runs
 
 
-def ask(question):
-    database = sqlite3.connect("file:/detector/detector.db?mode=ro", timeout=10, uri=True)
+def ask(question, way="mode=ro"):
+    """Ask the detector's database. This computer may read it, but not change anything in its folder.
+
+    SQLite keeps notes beside a database that is in use. If there are none, nobody is writing at the moment.
+    SQLite would then like to begin such notes, which it can't here, so it has to be told that it needs none.
+    """
+    database = sqlite3.connect(f"file:/detector/detector.db?{way}", timeout=10, uri=True)
     database.row_factory = sqlite3.Row
     try:
         return [dict(row) for row in database.execute(question)]
+    except sqlite3.OperationalError:
+        if way == "immutable=1":
+            raise
     finally:
         database.close()
+    return ask(question, "immutable=1")
 
 
 def find(alerts, kind, run):

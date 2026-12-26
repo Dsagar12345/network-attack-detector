@@ -101,12 +101,19 @@ def state(store: Store) -> dict[str, Any]:
     return {"sensor": sensor, "silent": silent}
 
 
+def names(alert: dict[str, Any], findings: list[dict[str, Any]]) -> list[str]:
+    """The attacks that the rules have noticed. The alert's text names the worst ones first, so these come first."""
+    attacks = [one for one in findings if one["cve"] or not one["worked"]] or findings
+    found = dict.fromkeys(one["cve"].split(",")[0] or one["title"] for one in attacks)
+    return sorted(found, key=lambda name: (name not in alert["detail"], alert["detail"].find(name)))
+
+
 def overview(store: Store, **look: Any) -> str:
     alerts = store.alerts()
     for alert in alerts[:50]:
         whole = store.alert(alert["id"]) or {"evidence": [], "findings": []}
         alert["evidence"] = whole["evidence"][:3]
-        alert["names"] = list(dict.fromkeys(one["cve"].split(",")[0] or one["title"] for one in whole["findings"]))
+        alert["names"] = names(alert, whole["findings"])
     page = TEMPLATES.get_template("overview.html")
     seen = {"traffic": store.traffic(), "totals": store.totals(), "unsure": store.unsure()}
     return page.render(alerts=alerts, **seen, **state(store), **look)

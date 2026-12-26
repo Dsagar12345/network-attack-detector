@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from detector.alerts import Alert
-from detector.page import make_app
+from detector.page import make_app, names
 from detector.store import DAYS, Store
 
 ROW = {
@@ -103,6 +103,18 @@ def test_overview(store, page):
         and "7 packets, because" in text
         and "unsure about 10% of the harmless" in text
     )
+
+
+def test_the_list_names_the_worst_weakness_first():
+    shell, apache, loot, tool = [
+        {"cve": "CVE-2014-6271", "title": "ShellShock", "worked": 0},
+        {"cve": "CVE-2021-41773", "title": "Apache", "worked": 0},
+        {"cve": "", "title": "The attack worked: the answer has the file with all users", "worked": 1},
+        {"cve": "", "title": "A tool that looks for weaknesses", "worked": 0},
+    ]
+    alert = {"detail": "10.0.0.9 attacked port 80: CVE-2021-41773, CVE-2014-6271 and another. CVE-2021-41773 worked."}
+    assert names(alert, [tool, shell, apache, loot]) == ["CVE-2021-41773", "CVE-2014-6271", tool["title"]]
+    assert names(alert, [loot]) == [loot["title"]], "better than nothing"
 
 
 def test_one_alert(store, page):
