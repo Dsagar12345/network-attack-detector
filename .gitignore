@@ -8,3 +8,5 @@ __pycache__/
 *.db-wal
 # The training data is several gigabytes. training/dataset.py builds it.
 /data/
+# python -m detector.update gets them, and they change every day.
+/rules/community/
