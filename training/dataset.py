@@ -30,25 +30,13 @@ FAMILIES = ["harmless", "scan", "guessing", "dos", "web", "control", "exploit"]
 UNCLEAR = -1
 ATTACKERS = {
     "2017": {"172.16.0.1", "205.174.165.73"},
-    "2018": {
-        "13.58.98.64",
-        "18.221.219.4",
-        "13.59.126.31",
-        "18.219.211.138",
-        "18.217.165.70",
-        "18.219.193.20",
-        "18.218.115.60",
-        "18.219.9.1",
-        "18.219.32.43",
-        "18.218.55.126",
-        "52.14.136.135",
-        "18.219.5.43",
-        "18.216.200.189",
-        "18.218.229.235",
-        "18.218.11.51",
-        "18.216.24.42",
-        "13.58.225.34",
-    },
+    "2018": set(
+        """
+        13.58.98.64 18.221.219.4 13.59.126.31 18.219.211.138 18.217.165.70 18.219.193.20
+        18.218.115.60 18.219.9.1 18.219.32.43 18.218.55.126 52.14.136.135 18.219.5.43
+        18.216.200.189 18.218.229.235 18.218.11.51 18.216.24.42 13.58.225.34
+        """.split()
+    ),
 }
 
 
@@ -66,7 +54,7 @@ def label(rows, network, day_rules):
     while it is attacking: its owner may be reading the news at the same time, but an alert about
     this computer would be right. The third kind are calls from the internet. The computers of 2018
     could be reached from there, and strangers tried thousands of passwords on them. Both datasets
-    call that harmless.
+    call that harmless. days.py picks out those strangers who are certainly guessing.
     """
 
     def is_one_of(column, addresses):

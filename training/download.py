@@ -103,11 +103,12 @@ def archive_2018(day):
 
 
 def choose_2018(archive, victims, others, seed):
-    """The recordings of the attacked computers, and of some others: {file name: address}"""
+    """The recordings of the attacked computers, and of some others: {file name: address}
+
+    One file has no address in its name. It is a copy from another day.
+    """
     found = {name: re.search(r"172\.31\.\d+\.\d+", name) for name in archive.namelist() if not name.endswith(".lnk")}
-    addresses = {
-        name: match[0] for name, match in found.items() if match
-    }  # one file without an address is a copy from another day
+    addresses = {name: match[0] for name, match in found.items() if match}
     wanted = [name for name, address in addresses.items() if address in victims]
     rest = sorted(name for name in addresses if name not in wanted and archive.getinfo(name).file_size > 1e6)
     return {name: addresses[name] for name in wanted + random.Random(seed).sample(rest, others)}
