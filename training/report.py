@@ -18,7 +18,7 @@ def read(name):
 
 NETWORKS = {"2017": "the office of 2017", "2018": "the cloud of 2018", "own": "my own network"}
 RIVALS = "2017", "2018", "prague, without 2017", "prague, without 2018"  # where the models compete
-FOREST, THRESHOLD = "Random forest", str(read("model/card.json")["threshold"])
+ALONE = "Random forest, each connection on its own"
 
 
 def write(name, tables):
@@ -46,21 +46,29 @@ def count(result):
     return sum(after is not None for after in result["noticed"].values()), len(result["noticed"])
 
 
-def threshold_of(results, model):
-    """The forest has the threshold of the detector. The others get the lowest one that makes no more work.
+def threshold_of(results, model, most=10):
+    """The lowest threshold at which a model reports at most so many harmless things, or None.
 
-    What makes work is a false alert about something new, because a person has to judge each thing only
-    once. My own network doesn't count here. Without it in the training, no model can cope with it.
+    One thing can raise many alerts, but a person has to judge it only once. My own network doesn't
+    count here, because no model can cope with it if it wasn't in the training.
     """
+    for threshold in results["2017"][model]:
+        if sum(results[network][model][threshold]["things"] for network in RIVALS) <= most:
+            return threshold
+    return None
 
-    def work(model, threshold):
-        return sum(results[network][model][threshold]["things"] for network in RIVALS)
 
-    if model == FOREST:
-        return THRESHOLD
-    enough = work(FOREST, THRESHOLD)
-    thresholds = list(results["2017"][model])
-    return next((threshold for threshold in thresholds if work(model, threshold) <= enough), thresholds[-1])
+def with_so_many_mistakes(results):
+    """How many attacks each model notices, if it may report so many harmless things."""
+    models, rows = [model for model in results["2017"] if model != ALONE], []
+    for most in (0, 10, 100):
+        cells = []
+        for model in models:
+            threshold = threshold_of(results, model, most)
+            pairs = [count(results[network][model][threshold]) for network in ("2017", "2018")]
+            cells.append("{} of {}".format(*(sum(numbers) for numbers in zip(*pairs, strict=True))))
+        rows.append([f"up to {most}" if most else "none", *cells])
+    return table(["Harmless things that it may report", *models], rows)
 
 
 def share(pair):
@@ -68,7 +76,7 @@ def share(pair):
 
 
 def compare_models(results):
-    """The networks that no model has seen, as rows, and the models as columns."""
+    """The same in detail, for up to ten harmless things: the networks as rows, and the models as columns."""
     models = list(results["2017"])
     chosen = {model: {name: results[name][model][threshold_of(results, model)] for name in results} for model in models}
     rows = [["Threshold", *(threshold_of(results, model) for model in models)]]
@@ -143,7 +151,7 @@ def unknown_attacks(results):
 
 def main():
     card, results = read("model/card.json"), read("results/another-network.json")
-    write("README.md", {"models": compare_models(results)})
+    write("README.md", {"models": with_so_many_mistakes(results)})
     write(
         "docs/model.md",
         {

@@ -42,7 +42,11 @@ def ask(question):
 
 
 def find(alerts, kind, run):
-    """The first alert of the right kind during this attack, or else the first one of another kind, or None."""
+    """The first alert of the right kind during this attack, or else the first one of another kind, or None.
+
+    An older alert counts only if it is of the right kind, because then the same attack was already going
+    on. An older alert of another kind says nothing about this attack, even if it was still growing.
+    """
     during = [
         alert
         for alert in alerts
@@ -50,7 +54,8 @@ def find(alerts, kind, run):
         and alert["last_seen"] >= run["started"]
         and alert["first_seen"] <= run["ended"] + 5
     ]
-    return next((alert for alert in during if alert["kind"] == kind), during[0] if during else None)
+    right = [alert for alert in during if alert["kind"] == kind]
+    return next(iter(right + [alert for alert in during if alert["raised"] >= run["started"]]), None)
 
 
 def table(runs, alerts):
@@ -101,4 +106,5 @@ def main():
     sys.exit(1 if false or "**no**" in text or "not run yet" in text else 0)
 
 
-main()
+if __name__ == "__main__":
+    main()

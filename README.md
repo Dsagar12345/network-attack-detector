@@ -8,7 +8,7 @@ One command starts it in Docker, together with a small network to try it on: a s
 
 ![The page with one alert for each of the five attacks](docs/alerts.png)
 
-It is the counterpart to my [Active Directory lab](https://github.com/Dsagar12345/ad-attack-detection-lab). That one finds attackers in Windows logs, with rules that I wrote. This one finds them on the network, with a model that learned from 400 million packets.
+It is the counterpart to my [Active Directory lab](https://github.com/Dsagar12345/ad-attack-detection-lab). That one finds attackers in Windows logs, with rules that I wrote. This one finds them on the network, with a model that learned from almost 400 million packets.
 
 ## Results
 
@@ -44,7 +44,7 @@ flowchart LR
 
 1. **The meter** puts the packets of each connection together, and notes for each one how big it was, when it came and who sent it. It is written in plain Python, and it still goes through more than 500,000 packets a second on one processor core.
 2. **41 numbers** describe a connection, for example how much the packet sizes vary. 11 of them are about what happened around it: how many computers did the same address call in the last minute? How regular are its calls? The model gets no address, no port and no time of day, because it would only learn those of the training data by heart.
-3. **A random forest** says which kind of attack this is, or that it is harmless. It is an old and simple kind of model, and [it beat the two neural networks](#which-model-is-the-best).
+3. **A random forest** says which kind of attack this is, or that it is harmless. It is an old and simple kind of model, but [neither of the two neural networks was better](#which-model-is-the-best).
 4. **An alert** needs three suspicious connections within ten minutes. Everything that follows goes into the same alert, so an attack with 60,000 connections is one alert and not 60,000.
 
 The page shows for each alert what happened, which numbers made the model suspicious, and what to do first. [docs/attacks.md](docs/attacks.md) explains the five kinds of attack, and what the detector misses.
@@ -53,17 +53,21 @@ The page shows for each alert what happened, which numbers made the model suspic
 
 Most projects like this one report 99%, and on data like their own, that is easy. A flood has thousands of connections that are almost the same, so if some of them are in the training and others in the test, the model already knows the answers.
 
-I asked something else: how good is a model in a network that it has never seen? Each model learned from two networks and then watched the third one: an office from 2017, a company in the cloud from 2018, and a network that I built and recorded. Then it watched people in Prague who do nothing wrong.
+I asked something else: how good is a model in a network that it has never seen? Each model learned from a network that I built and recorded, and from one of two public ones: an office from 2017, and a company in the cloud from 2018. Then it watched the other one, and also people in Prague who do nothing wrong.
+
+The answer depends on how many mistakes it may make. So this is how many of the attacks each model noticed, if it may report no harmless thing at all, up to 10 or up to 100 in all these networks together:
 
 <!-- models -->
 <!-- end models -->
 
-[docs/model.md](docs/model.md) has the details, and the numbers for each attack.
+If it may make no mistakes, the forest is the best. If it may make a few, the dense network is as good, but only with exactly the right threshold. With 0.995 it noticed 23 attacks, and with 0.998 only 14. In a new network, nobody can tell which one is right. The forest doesn't need such luck, so the detector uses it.
+
+None of them is good enough for a network that it doesn't know, because a third of the attacks went unnoticed. [docs/model.md](docs/model.md) has the details.
 
 ## What I found
 
 - **Real attackers were labelled as harmless.** The computers in the recordings of 2018 could be reached from the whole internet. In nine days, 223 addresses tried to sign in to their Remote Desktop 665,286 times. The labels say nothing about it, so a model that believes them learns to ignore it. Mine noticed 17 of 398 such visits. Now it also learns from these attackers. Of 125 visits by others, whom it has never seen, it notices 123.
-- **The public datasets aren't enough.** They have almost no harmless visitors from outside, so a model that only knows them takes visitors for attackers. In my own network, the forest found a third of all harmless connections suspicious, and the neural networks found about 80% of them suspicious. That is why I built and recorded a third network, with ordinary visitors, monitoring and backups.
+- **The public datasets aren't enough.** They have almost no harmless visitors from outside, so a model that only knows them takes visitors for attackers. In my own network, the forest found a third of all harmless connections suspicious, and the dense network half of them. That is why I built and recorded a third network, with ordinary visitors, monitoring and backups.
 - **A model learns every mistake in its data.** At first, all harmless visitors in my network sent questions of about 150 bytes, and only the attack tools sent shorter ones. So the model learned that a short question is an attack. [How it was made](docs/how-it-was-made.md) has more mistakes like this, and how I found them.
 - **Rules and models see different things.** [Suricata](https://suricata.io) is the best-known free detector, and it works with rules. With 52,874 of them, it raised 47 alerts about four of the five attacks, and none on the ordinary day. It missed the denial of service. It reads the messages, so it can say which page was attacked. But if the messages are encrypted, it can't do that. A company should have both.
 - **The model's program called home.** ONNX Runtime, which runs the model, [sends usage data to Microsoft](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) by default. A sensor that watches a private network shouldn't call anybody. So this is off, and a test checks it.

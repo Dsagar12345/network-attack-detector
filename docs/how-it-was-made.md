@@ -24,7 +24,7 @@ I trained a dense neural network and a 1D-CNN with PyTorch, and a random forest 
 
 On data from the same network, all three were almost perfect. Then I trained them in one network and tested them in the other. The CNN found 12 of 15 attacks, but it also raised 72 false alerts. The forest found 12 of 15 without a single one.
 
-The dense network came closer, with 10 attacks and one false alert. I tried five changes that should make it better in a new network. It found a few more attacks then, and raised 11 false alerts at best. So the detector uses the forest.
+The dense network came closer, with 10 attacks and one false alert. I tried five changes that should make it better in a new network. It found a few more attacks then, and raised 11 false alerts at best. So the detector uses the forest. With the better training data that came later, the dense network caught up, and [the last comparison](../README.md#which-model-is-the-best) is much closer.
 
 Two ideas helped all models:
 
@@ -66,10 +66,11 @@ So now it learns from real attackers too. Almost a third of them were kept for t
 
 ## Alerts
 
-A model that is right for 99.99% of all connections still raises 40 false alarms on a day with 400,000 connections. Nobody reads that. Two rules turn the model's answers into something that a person can work with:
+A model that is right for 99.99% of all connections still raises 40 false alarms on a day with 400,000 connections. Nobody reads that. Three rules turn the model's answers into something that a person can work with:
 
 - **Three suspicious connections within ten minutes.** An attack rarely consists of a single connection, and a mistake of the model rarely comes three times in a row. At first, I gave them only five minutes. But among the real attackers in the training part, 32 of 273 visits were too slow for that.
 - **Everything that belongs together is one alert.** At first, a flood raised thousands of them.
+- **What is harmless for one computer is harmless for all.** When the model didn't know the cloud of 2018, it raised 193 false alerts there in nine days. 191 of them were about the same address, where every computer in Amazon's cloud asks for its settings. At first, somebody would have had to say "harmless" for each of the 61 computers that did this. Now once is enough.
 
 ## Compared with Suricata
 

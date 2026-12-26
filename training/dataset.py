@@ -21,7 +21,7 @@ import time
 
 import numpy as np
 
-from detector.connections import LONGEST, WINDOW, Meter
+from detector.connections import LONGEST, WINDOW, Meter, Surroundings
 from detector.features import NAMES, describe, first_packets
 from detector.packets import NotARecording
 from training import download
@@ -134,6 +134,38 @@ def label_own(rows, log):
     return family, attack
 
 
+class OneAttacker(Surroundings):
+    """Counts what my four attackers do as if one computer did all of it.
+
+    In the recording, each of them only knows one kind of attack. But a real attacker scans a computer
+    and attacks its website a few seconds later, and then the numbers around a connection are a mixture.
+    """
+
+    ALL = frozenset(socket.inet_aton(address.decode()) for address in OWN_ATTACKERS)
+    ONE = min(ALL)
+
+    def start(self, time, source, service):
+        super().start(time, self.ONE if source in self.ALL else source, service)
+
+    def finish(self, time, source, service, sent, received):
+        super().finish(time, self.ONE if source in self.ALL else source, service, sent, received)
+
+    def of(self, source, service):
+        return super().of(self.ONE if source in self.ALL else source, service)
+
+
+def only_attackers(label):
+    """The same labels, but only for the attackers. Everybody else is already in the other places."""
+
+    def label_them(rows):
+        family, attack = label(rows)
+        others = ~np.isin(rows["source"], list(OWN_ATTACKERS))
+        family[others], attack[others] = UNCLEAR, ""
+        return family, attack
+
+    return label_them
+
+
 def all_harmless(rows):
     return np.zeros(len(rows["begin"]), np.int8), np.full(len(rows["begin"]), "", "U40")
 
@@ -193,7 +225,8 @@ def quiet_networks(packets):
     In the recording, 130 computers use the same servers at the same time. In a quiet network, a
     server may have a single visitor, and without this, the model would find that suspicious. So
     there is one place for each computer that has the servers for itself, and there are five offices
-    where people, programs and bots share one address, as behind the router at home.
+    where people, programs and bots share one address, as behind the router at home. In one more
+    place, nobody is there but the attackers.
 
     The floods from 203 are too big for the memory, so main() reads them on its own.
     """
@@ -205,7 +238,9 @@ def quiet_networks(packets):
         if client[:3] != b"\x0a\x1e\x00" or client[3] in (2, 203) or (not outwards and frame[26:30] not in servers):
             continue
         places[f"only {socket.inet_ntoa(client)}"].append((time_, frame, length))
-        if not 201 <= client[3] <= 204:  # the attackers
+        if 201 <= client[3] <= 204:
+            places["only one attacker"].append((time_, frame, length))
+        else:
             office = client[:3] + bytes([51 + client[3] % 5])
             frame = frame[:26] + office + frame[30:] if outwards else frame[:30] + office + frame[34:]
             places[f"office {office[3]}"].append((time_, frame, length))
@@ -216,7 +251,10 @@ def build(recordings, label, most, name):
     """Goes through the recordings one after the other: {place: function that opens it}"""
     parts, counts = [], collections.Counter()
     for number, (place, packets) in enumerate(recordings.items()):
-        begin, meter, collection = time.time(), Meter(), Collection(label, most)
+        begin, meter, alone = time.time(), Meter(), place.endswith("one attacker")
+        if alone:
+            meter.surroundings = OneAttacker()
+        collection = Collection(only_attackers(label) if alone else label, most)
         for turn, packet in enumerate(until_damaged(packets())):
             meter.add(*packet)
             if len(meter.done) >= 4000 or (turn % 200_000 == 0 and meter.done):
@@ -262,6 +300,7 @@ def main():
             "server a": lambda packets: only("10.30.0.10", packets),
             "server b": lambda packets: only("10.30.0.11", packets),
             "only 10.30.0.203": lambda packets: only("10.30.0.203", packets),
+            "one attacker": lambda packets: packets,
         }
         recordings = {
             place: (lambda view=view: view(download.read(open(recording, "rb", 1 << 20))))

@@ -9,13 +9,13 @@
  },
  "on": {
   "harmless": 1280665,
-  "scan": 152657,
-  "guessing": 212347,
-  "dos": 392091,
-  "web": 12673,
+  "scan": 181417,
+  "guessing": 217325,
+  "dos": 400007,
+  "web": 20929,
   "control": 34489
  },
- "sha256": "00f2d17d727102611ba00918948fe38a0a78fe8d44e8ad3853cd635e236fb463",
+ "sha256": "1be1dee41ac2e92c0da8886a588509e3bca4ecb62699e6ed3d5031ca21455540",
  "families": [ "harmless", "scan", "guessing", "dos", "web", "control" ],
  "threshold": 0.8,
  "numbers": [ "is TCP", "is UDP", "beginning seen", "call accepted", "source said goodbye", "target said goodbye", "source hung up", "target hung up", "seconds", "packets from source", "packets from target", "data packets from source", "data packets from target", "bytes from source", "bytes from target", "packet size from source", "packet size varies, from source", "largest packet from source", "packet size from target", "packet size varies, from target", "largest packet from target", "gap between packets", "gap varies", "longest gap", "gap at source", "gap at source varies", "longest gap at source", "gap at target", "gap at target varies", "longest gap at target", "calls to this service", "services called", "computers called", "callers of this service", "all calls to this service", "calls still open", "share without answer", "calls in a row", "how regular", "gap between calls", "same as the calls before" ],
@@ -495,59 +495,59 @@
   }
  },
  "importance": {
-  "services called": 0.1079,
-  "calls still open": 0.1015,
-  "calls to this service": 0.0706,
-  "computers called": 0.0514,
-  "all calls to this service": 0.0508,
-  "share without answer": 0.0477,
-  "bytes from source": 0.0454,
-  "packet size from target": 0.0433,
-  "largest packet from source": 0.0431,
-  "same as the calls before": 0.0416,
-  "calls in a row": 0.0413,
-  "bytes from target": 0.037,
-  "largest packet from target": 0.0368,
-  "data packets from source": 0.0354,
-  "packet size from source": 0.0333,
-  "data packets from target": 0.0276,
-  "packets from source": 0.0237,
-  "packet size varies, from source": 0.0231,
-  "packets from target": 0.0194,
-  "how regular": 0.0185,
-  "packet size varies, from target": 0.0095,
-  "seconds": 0.0083,
-  "is UDP": 0.0062,
-  "longest gap": 0.006,
-  "beginning seen": 0.0058,
-  "is TCP": 0.0056,
-  "callers of this service": 0.0055,
-  "gap between calls": 0.0053,
-  "source said goodbye": 0.0049,
-  "source hung up": 0.0046,
-  "target said goodbye": 0.0046,
-  "call accepted": 0.0044,
-  "longest gap at target": 0.0043,
-  "gap between packets": 0.0042,
-  "gap at target": 0.0037,
-  "gap at source varies": 0.0037,
+  "calls still open": 0.1018,
+  "services called": 0.0977,
+  "calls to this service": 0.0782,
+  "all calls to this service": 0.0572,
+  "bytes from source": 0.0498,
+  "calls in a row": 0.0496,
+  "packet size from target": 0.0459,
+  "same as the calls before": 0.045,
+  "data packets from source": 0.0422,
+  "computers called": 0.0412,
+  "largest packet from source": 0.0406,
+  "packet size from source": 0.0359,
+  "largest packet from target": 0.0345,
+  "bytes from target": 0.0318,
+  "share without answer": 0.0316,
+  "data packets from target": 0.0256,
+  "packets from source": 0.0234,
+  "packet size varies, from source": 0.0193,
+  "packets from target": 0.0187,
+  "how regular": 0.0182,
+  "packet size varies, from target": 0.0098,
+  "beginning seen": 0.0089,
+  "seconds": 0.0084,
+  "callers of this service": 0.0073,
+  "is TCP": 0.0067,
+  "longest gap at target": 0.0063,
+  "longest gap": 0.0062,
+  "call accepted": 0.0061,
+  "is UDP": 0.0052,
+  "gap between calls": 0.005,
+  "source said goodbye": 0.005,
+  "target hung up": 0.0048,
+  "target said goodbye": 0.0047,
+  "source hung up": 0.0043,
+  "gap between packets": 0.0043,
+  "gap at source varies": 0.004,
+  "longest gap at source": 0.0037,
   "gap at target varies": 0.0034,
-  "target hung up": 0.0033,
-  "longest gap at source": 0.003,
-  "gap varies": 0.0025,
-  "gap at source": 0.0022
+  "gap at target": 0.003,
+  "gap at source": 0.0027,
+  "gap varies": 0.0022
  },
  "test": {
   "harmless": {
    "connections": 1704352,
-   "suspicious": 9,
-   "unsure": 3020,
+   "suspicious": 8,
+   "unsure": 5196,
    "false alerts": 1
   },
   "prague": {
    "connections": 551149,
    "suspicious": 0,
-   "unsure": 2895,
+   "unsure": 2542,
    "false alerts": 0
   },
   "strangers": {
@@ -559,15 +559,15 @@
    "2017 Tuesday: FTP password guessing": {
     "kind": "guessing",
     "connections": 1198,
-    "found": 1198,
-    "right kind": 1198,
+    "found": 1197,
+    "right kind": 1197,
     "alert": true
    },
    "2017 Tuesday: SSH password guessing": {
     "kind": "guessing",
     "connections": 894,
-    "found": 893,
-    "right kind": 893,
+    "found": 887,
+    "right kind": 887,
     "alert": true
    },
    "2017 Wednesday: GoldenEye": {
@@ -594,15 +594,15 @@
    "2017 Wednesday: Slowhttptest": {
     "kind": "dos",
     "connections": 888,
-    "found": 863,
-    "right kind": 863,
+    "found": 869,
+    "right kind": 869,
     "alert": true
    },
    "2017 Wednesday: Slowloris": {
     "kind": "dos",
     "connections": 2051,
-    "found": 1989,
-    "right kind": 1989,
+    "found": 2033,
+    "right kind": 2033,
     "alert": true
    },
    "2017 Thursday: Cross-site scripting": {
@@ -615,8 +615,8 @@
    "2017 Thursday: Port scan from inside": {
     "kind": "scan",
     "connections": 22604,
-    "found": 22029,
-    "right kind": 22029,
+    "found": 22503,
+    "right kind": 22503,
     "alert": true
    },
    "2017 Thursday: Remote control after infiltration": {
@@ -629,8 +629,8 @@
    "2017 Thursday: SQL injection": {
     "kind": "web",
     "connections": 4,
-    "found": 1,
-    "right kind": 1,
+    "found": 2,
+    "right kind": 2,
     "alert": true
    },
    "2017 Thursday: Web password guessing": {
@@ -657,8 +657,8 @@
    "2017 Friday: Port scan": {
     "kind": "scan",
     "connections": 24175,
-    "found": 24135,
-    "right kind": 24135,
+    "found": 24160,
+    "right kind": 24160,
     "alert": true
    },
    "2018 Wednesday-14-02-2018: SSH password guessing": {
@@ -671,8 +671,8 @@
    "2018 Wednesday-14-02-2018: strangers": {
     "kind": "guessing",
     "connections": 7141,
-    "found": 7138,
-    "right kind": 7138,
+    "found": 7137,
+    "right kind": 7137,
     "alert": true
    },
    "2018 Thursday-15-02-2018: GoldenEye": {
@@ -706,29 +706,29 @@
    "2018 Friday-16-02-2018: strangers": {
     "kind": "guessing",
     "connections": 5975,
-    "found": 5973,
-    "right kind": 5973,
+    "found": 5972,
+    "right kind": 5972,
     "alert": true
    },
    "2018 Wednesday-21-02-2018: HOIC": {
     "kind": "dos",
     "connections": 20294,
-    "found": 20291,
-    "right kind": 20291,
+    "found": 20294,
+    "right kind": 20294,
     "alert": true
    },
    "2018 Wednesday-21-02-2018: LOIC over UDP": {
     "kind": "dos",
     "connections": 3066,
-    "found": 2948,
-    "right kind": 2948,
+    "found": 2950,
+    "right kind": 2950,
     "alert": true
    },
    "2018 Wednesday-21-02-2018: strangers": {
     "kind": "guessing",
     "connections": 13128,
-    "found": 13031,
-    "right kind": 13031,
+    "found": 12989,
+    "right kind": 12989,
     "alert": true
    },
    "2018 Thursday-22-02-2018: Cross-site scripting": {
@@ -755,8 +755,8 @@
    "2018 Thursday-22-02-2018: strangers": {
     "kind": "guessing",
     "connections": 41773,
-    "found": 41735,
-    "right kind": 41735,
+    "found": 41722,
+    "right kind": 41722,
     "alert": true
    },
    "2018 Friday-23-02-2018: Cross-site scripting": {
@@ -783,15 +783,15 @@
    "2018 Friday-23-02-2018: strangers": {
     "kind": "guessing",
     "connections": 14273,
-    "found": 14261,
-    "right kind": 14261,
+    "found": 14258,
+    "right kind": 14258,
     "alert": true
    },
    "2018 Wednesday-28-02-2018: Port scan from inside": {
     "kind": "scan",
     "connections": 28707,
-    "found": 28365,
-    "right kind": 28365,
+    "found": 28378,
+    "right kind": 28378,
     "alert": true
    },
    "2018 Wednesday-28-02-2018: Remote control after infiltration": {
@@ -804,29 +804,29 @@
    "2018 Wednesday-28-02-2018: strangers": {
     "kind": "guessing",
     "connections": 33753,
-    "found": 33746,
-    "right kind": 33746,
+    "found": 33741,
+    "right kind": 33741,
     "alert": true
    },
    "2018 Thursday-01-03-2018: Port scan from inside": {
     "kind": "scan",
     "connections": 29683,
-    "found": 29395,
-    "right kind": 29395,
+    "found": 27787,
+    "right kind": 27787,
     "alert": true
    },
    "2018 Thursday-01-03-2018: Remote control after infiltration": {
     "kind": "control",
     "connections": 98,
-    "found": 85,
-    "right kind": 85,
+    "found": 89,
+    "right kind": 89,
     "alert": true
    },
    "2018 Thursday-01-03-2018: strangers": {
     "kind": "guessing",
     "connections": 46545,
-    "found": 46523,
-    "right kind": 46523,
+    "found": 46519,
+    "right kind": 46519,
     "alert": true
    },
    "2018 Friday-02-03-2018: Ares botnet": {
@@ -839,8 +839,8 @@
    "2018 Friday-02-03-2018: strangers": {
     "kind": "guessing",
     "connections": 53191,
-    "found": 53174,
-    "right kind": 53174,
+    "found": 53170,
+    "right kind": 53170,
     "alert": true
    },
    "own lab: 101: nmap -n -sT -p 1-3000 10.30.0.10": {
@@ -860,15 +860,15 @@
    "own lab: 103: slowhttptest -B -c 600 -r 100 -i 8 ": {
     "kind": "dos",
     "connections": 611,
-    "found": 153,
-    "right kind": 153,
+    "found": 602,
+    "right kind": 601,
     "alert": true
    },
    "own lab: 104: nmap -n -sU --top-ports 40 10.30.0.": {
     "kind": "scan",
     "connections": 189,
-    "found": 140,
-    "right kind": 140,
+    "found": 132,
+    "right kind": 132,
     "alert": true
    },
    "own lab: 105: hydra -I -t 4 -l backup -P /tmp/wor": {
@@ -881,57 +881,57 @@
    "own lab: 106: ffuf -s -t 10 -w /usr/share/dirb/wo": {
     "kind": "web",
     "connections": 64,
-    "found": 46,
-    "right kind": 45,
+    "found": 50,
+    "right kind": 50,
     "alert": true
    },
    "own lab: 107: siege -q -b -c 80 -t 12S http://10.": {
     "kind": "dos",
     "connections": 3197,
-    "found": 3195,
-    "right kind": 3195,
+    "found": 3197,
+    "right kind": 3197,
     "alert": true
    },
    "own lab: 108: nmap -n -A --top-ports 20 10.30.0.1": {
     "kind": "scan",
     "connections": 200,
-    "found": 89,
-    "right kind": 89,
+    "found": 184,
+    "right kind": 184,
     "alert": true
    },
    "own lab: 109: ffuf -s -t 40 -w /usr/share/dirb/wo": {
     "kind": "web",
     "connections": 112,
-    "found": 110,
-    "right kind": 110,
+    "found": 111,
+    "right kind": 111,
     "alert": true
    },
    "own lab: 110: nmap -n -sT -p 80 10.30.0.0/24": {
     "kind": "scan",
     "connections": 82,
-    "found": 78,
-    "right kind": 78,
+    "found": 79,
+    "right kind": 79,
     "alert": true
    },
    "own lab: 111: hydra -I -t 4 -l admin -P /tmp/word": {
     "kind": "web",
     "connections": 441,
-    "found": 238,
-    "right kind": 238,
+    "found": 436,
+    "right kind": 436,
     "alert": true
    },
    "own lab: 112: nmap -n -sF -p 1-400 10.30.0.10": {
     "kind": "scan",
     "connections": 405,
-    "found": 403,
-    "right kind": 403,
+    "found": 405,
+    "right kind": 405,
     "alert": true
    },
    "own lab: 113: hydra -I -t 1 -l admin -P /tmp/word": {
     "kind": "guessing",
     "connections": 10,
-    "found": 8,
-    "right kind": 8,
+    "found": 10,
+    "right kind": 10,
     "alert": true
    },
    "own lab: 114: slowloris -s 400 --sleeptime 12 10.": {
@@ -979,8 +979,8 @@
    "own lab: 120: hping3 -q --udp -p 53 -d 200 -i u40": {
     "kind": "dos",
     "connections": 52985,
-    "found": 45041,
-    "right kind": 45041,
+    "found": 52985,
+    "right kind": 52985,
     "alert": true
    },
    "own lab: 121: nmap -n -p 22 --script ssh-brute --": {
@@ -1014,15 +1014,15 @@
    "own lab: 125: 'for word in $(cat /tmp/words); do ": {
     "kind": "web",
     "connections": 220,
-    "found": 220,
-    "right kind": 220,
+    "found": 219,
+    "right kind": 219,
     "alert": true
    },
    "own lab: 126: slowhttptest -X -c 500 -r 100 -l 50": {
     "kind": "dos",
     "connections": 511,
-    "found": 504,
-    "right kind": 504,
+    "found": 510,
+    "right kind": 510,
     "alert": true
    },
    "own lab: 127: nmap -n -sV --top-ports 40 10.30.0.": {
@@ -1035,15 +1035,15 @@
    "own lab: 128: hydra -I -t 16 -l admin -P /tmp/wor": {
     "kind": "web",
     "connections": 455,
-    "found": 451,
-    "right kind": 451,
+    "found": 455,
+    "right kind": 455,
     "alert": true
    },
    "own lab: 129: 'for word in $(head -40 /tmp/words)": {
     "kind": "guessing",
     "connections": 14,
-    "found": 3,
-    "right kind": 3,
+    "found": 6,
+    "right kind": 6,
     "alert": true
    },
    "own lab: 130: sqlmap --batch --flush-session --le": {
@@ -1063,8 +1063,8 @@
    "own lab: 132: nmap -n -sS --scan-delay 300ms --to": {
     "kind": "scan",
     "connections": 151,
-    "found": 134,
-    "right kind": 134,
+    "found": 151,
+    "right kind": 151,
     "alert": true
    },
    "own lab: 133: medusa -h 10.30.0.11 -u admin -P /t": {
@@ -1077,8 +1077,8 @@
    "own lab: bot 10.30.0.211": {
     "kind": "control",
     "connections": 104,
-    "found": 85,
-    "right kind": 85,
+    "found": 94,
+    "right kind": 94,
     "alert": true
    },
    "own lab: bot 10.30.0.212": {
@@ -1091,15 +1091,15 @@
    "own lab: bot 10.30.0.213": {
     "kind": "control",
     "connections": 55,
-    "found": 11,
-    "right kind": 11,
+    "found": 12,
+    "right kind": 12,
     "alert": true
    },
    "own lab: bot 10.30.0.214": {
     "kind": "control",
     "connections": 16,
-    "found": 15,
-    "right kind": 15,
+    "found": 16,
+    "right kind": 16,
     "alert": true
    },
    "own lab: bot 10.30.0.215": {
@@ -1133,8 +1133,8 @@
    "own lab: bot 10.30.0.219": {
     "kind": "control",
     "connections": 10,
-    "found": 6,
-    "right kind": 6,
+    "found": 5,
+    "right kind": 5,
     "alert": true
    },
    "own lab: bot 10.30.0.220": {
@@ -1147,29 +1147,29 @@
    "own lab: bot 10.30.0.221": {
     "kind": "control",
     "connections": 24,
-    "found": 21,
-    "right kind": 21,
+    "found": 22,
+    "right kind": 22,
     "alert": true
    },
    "own lab: bot 10.30.0.222": {
     "kind": "control",
     "connections": 30,
-    "found": 29,
-    "right kind": 29,
+    "found": 28,
+    "right kind": 28,
     "alert": true
    },
    "own lab: bot 10.30.0.223": {
     "kind": "control",
     "connections": 141,
-    "found": 132,
-    "right kind": 132,
+    "found": 130,
+    "right kind": 130,
     "alert": true
    },
    "own lab: bot 10.30.0.224": {
     "kind": "control",
     "connections": 34,
-    "found": 26,
-    "right kind": 25,
+    "found": 24,
+    "right kind": 24,
     "alert": true
    },
    "own lab: bot 10.30.0.225": {
@@ -1196,8 +1196,8 @@
    "own lab: bot 10.30.0.228": {
     "kind": "control",
     "connections": 200,
-    "found": 199,
-    "right kind": 199,
+    "found": 198,
+    "right kind": 198,
     "alert": true
    },
    "own lab: bot 10.30.0.229": {

@@ -62,6 +62,7 @@ class Detector:
                 (one, numbers[i], float(scores[i])),
                 silent=bool(numbers[i, RECEIVED] == 0),
                 sent=int(numbers[i, REQUESTS]),
+                began=one.times[0],
             )
             if alert:
                 if alert.raised is None:

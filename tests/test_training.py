@@ -14,7 +14,17 @@ import onnxruntime
 from detector.connections import Meter
 from detector.features import CONNECTION, NAMES
 from training import days, models
-from training.dataset import ATTACKERS, FAMILIES, UNCLEAR, Collection, label, quiet_networks, rules
+from training.dataset import (
+    ATTACKERS,
+    FAMILIES,
+    UNCLEAR,
+    Collection,
+    OneAttacker,
+    label,
+    only_attackers,
+    quiet_networks,
+    rules,
+)
 from training.exam import mark, watch
 from training.train import save
 
@@ -168,6 +178,7 @@ def test_quiet_networks():
         "only 10.30.0.106": one,
         "only 10.30.0.62": one,
         "only 10.30.0.201": one,  # an attacker is alone too, but never in an office
+        "only one attacker": one,
         "office 52": 2 * one,  # 101 and 106 share the address 10.30.0.52
         "office 53": one,
     }
@@ -176,6 +187,25 @@ def test_quiet_networks():
         meter.add(*packet)
     (connection,) = meter.finished(everything=True)
     assert connection.source == bytes([10, 30, 0, 53]) and connection.target == bytes([10, 30, 0, 10])
+
+
+def test_one_attacker_does_everything():
+    """My four attackers can count as one, but each connection still has its own address, and so its own label."""
+    talks = [Talk(source=f"10.30.0.{last}", port=port, target="10.30.0.10") for last, port in ((201, 22), (204, 80))]
+    talks.append(Talk(source="10.30.0.101", port=443, target="10.30.0.10"))
+    meter, services = Meter(), NAMES.index("services called")
+    meter.surroundings = OneAttacker()
+    for when, data in sorted(packet for talk in talks for packet in talk.visit().packets):
+        meter.add(when, data, len(data))
+    connections = {c.source[3]: c for c in meter.finished(everything=True)}
+    around = {last: c.around[services - len(CONNECTION)] for last, c in connections.items()}
+    assert around == {201: 2, 204: 2, 101: 1}
+
+    def label(rows):
+        return np.array([1, 4, 0], np.int8), np.array(["scan", "probe", ""])
+
+    family, attack = only_attackers(label)({"source": np.array([b"10.30.0.201", b"10.30.0.204", b"10.30.0.101"])})
+    assert family.tolist() == [1, 4, UNCLEAR] and attack.tolist() == ["scan", "probe", ""]
 
 
 def test_weights():

@@ -42,7 +42,7 @@ From these recordings, the training takes 2.1 million connections. Every network
 
 The labels of 2017 and 2018 have many mistakes. I used the times and addresses that [Liu, Engelen and others](https://intrusion-detection.distrinet-research.be/CNS2022/) corrected, and left out what stays unclear: calls that got nowhere, and what an attacker's computer does besides attacking.
 
-Those two networks have almost no harmless visitors who come from outside, no monitoring programs and no backups. A detector that only knows them would take all of these for attacks. That's why I made a third one. Its computers move around: every few minutes, they are either next to the servers, or up to 300 milliseconds away. The model also learns from each of them as if there were no others, because many networks are quiet.
+Those two networks have almost no harmless visitors who come from outside, no monitoring programs and no backups. A detector that only knows them would take all of these for attacks. That's why I made a third one. Its computers move around: every few minutes, they are either next to the servers, or up to 300 milliseconds away. The model also learns from each of them as if there were no others, because many networks are quiet. And it learns from the four attackers as if they were one, because a real attacker scans a server and attacks its website a minute later.
 
 ### Real attackers
 
@@ -61,17 +61,25 @@ The last 30% of every attack, and 30% of the harmless traffic, were kept out of 
 
 ### In a network that it has never seen
 
-This is the harder question, and the one that matters. So I trained each model on my own network and one of the two public ones, and let it watch the other one, and Prague too. Each model has its own threshold here: the lowest one with at most one false alert in all of these networks together.
+This is the harder question, and the one that matters. So I trained each model on my own network and one of the two public ones, and let it watch the other one, and Prague too.
+
+Each model has its own threshold here: the lowest one at which it reports at most ten harmless things in all of these networks together. A thing is what a person has to judge once, for example "this computer calls that service". It can raise many alerts. The [README](../README.md#which-model-is-the-best) also shows what happens with none and with 100.
 
 <!-- networks -->
 <!-- end networks -->
+
+The 193 false alerts of the forest are a good example. They are about only three things, and 191 of them are about the same one: 169.254.169.254, the address where every computer in Amazon's cloud asks for its settings, again and again. To a model that has never seen a cloud, this looks like remote control.
+
+"Each connection on its own" is the forest without the 11 numbers about what happened around a connection. It is almost useless, so these numbers are the most important part of the detector.
+
+I made this comparison before the last change to the training data, the attacker who does everything.
 
 Then I turned it around: the models learned only from the two public networks, and watched mine. With the same thresholds as above:
 
 <!-- public -->
 <!-- end public -->
 
-No model is any good here. The public networks have almost no harmless visitors from outside, so these models take visitors for attackers. That is why the detector has learned from my network too. It also means that the detector can fail in a network that is very different from all three.
+No model is any good here. The first two take harmless visitors for attackers, because the public networks have almost no visitors from outside. The other two notice almost nothing. That is why the detector has learned from my network too. It also means that the detector can fail in a network that is very different from all three.
 
 ### Attacks that it has never seen
 

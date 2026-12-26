@@ -52,11 +52,18 @@ def test_flood_from_many_addresses_is_one_alert():
 
 def test_leftovers_of_a_flood_are_no_new_alert():
     """An overloaded server answers strangely, and then some calls look like another kind of attack."""
-    flood = [(i / 100, "dos", "a", "website", 80) for i in range(400)]
-    assert len(feed(flood + [(10 + i, "guessing", "a", "website", 80) for i in range(5)])) == 1
-    assert len(feed(flood + [(10 + i, "guessing", "b", "website", 80) for i in range(5)])) == 2, "somebody else"
-    assert len(feed(flood + [(10 + i, "guessing", "a", "website", 22) for i in range(5)])) == 2, "another service"
-    assert len(feed(flood + [(100 + i, "guessing", "a", "website", 80) for i in range(5)])) == 2, "much later"
+
+    def how_many(source, port, began):
+        alerts = Alerts()
+        floods = feed([(i / 100, "dos", "a", "website", 80) for i in range(400)], alerts)
+        for ended in range(10, 15):
+            alert = alerts.add(ended, "web", source, "website", port, None, began=began)
+        return len({id(one) for one in (*floods, alert)})
+
+    assert how_many("a", 80, began=3) == 1
+    assert how_many("b", 80, began=3) == 2, "somebody else"
+    assert how_many("a", 22, began=3) == 2, "another service"
+    assert how_many("a", 80, began=9) == 2, "the next attack, a few seconds after the flood"
 
 
 def test_after_a_break_it_is_a_new_alert():

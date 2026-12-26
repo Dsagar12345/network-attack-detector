@@ -16,7 +16,13 @@ def watch(day, sure, threshold):
         sensor = sensors.setdefault(int(day["place"][row]), Alerts())  # every recording has its own detector
         now = float(day["end"][row])
         alert = sensor.add(
-            now, FAMILIES[kinds[row]], day["source"][row], day["target"][row], int(day["port"][row]), row
+            now,
+            FAMILIES[kinds[row]],
+            day["source"][row],
+            day["target"][row],
+            int(day["port"][row]),
+            row,
+            began=float(day["begin"][row]),
         )
         if alert:
             alerts.setdefault(id(alert), (alert, dict.fromkeys(alert.items, now)))[1][row] = now

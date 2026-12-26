@@ -71,7 +71,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 
 **What the model looks at.** How regular the calls are, how big, and whether anybody else calls the same service.
 
-**False alarms.** A monitoring program that calls a service which nobody else uses looks exactly like a bot. Mail programs, and everything that looks for updates, are regular too. In the 2017 recordings, a rule that only looks for regular calls would have raised 24 false alarms a day.
+**False alarms.** A monitoring program that calls a service which nobody else uses looks exactly like a bot. Mail programs, and everything that looks for updates, are regular too. So are computers in the cloud, which ask the provider for their settings again and again. In the 2017 recordings, a rule that only looks for regular calls would have raised 24 false alarms a day.
 
 **What it misses.** Bots that wait for hours, keep a single connection open, or hide behind a well-known service.
 
