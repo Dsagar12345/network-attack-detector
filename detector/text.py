@@ -66,9 +66,13 @@ class Message:
     old: int = 0  # so much at the beginning of the payload was already there the last time
     exchange: "Exchange | None" = None
     ready: dict[tuple[str, tuple[Change, ...]], list[Piece]] = field(default_factory=dict)
+    known: set[str] = field(default_factory=set)
 
-    def has(self, name: str) -> bool:
-        return name in self.parts or (self.raw is not None and name in ("payload", "packet"))
+    def names(self) -> set[str]:
+        """All parts that it has."""
+        if not self.known:
+            self.known = {*self.parts, "payload", "packet"} if self.raw is not None else set(self.parts)
+        return self.known
 
     def pieces(self, name: str, changes: tuple[Change, ...] = ()) -> list[Piece]:
         """The bytes of one part, after some changes. They are kept, because many rules want the same."""
@@ -119,8 +123,8 @@ class Side:
     """What one side of a TCP connection says, in the right order and without repetitions."""
 
     __slots__ = (
-        "begin", "data", "ends", "late", "next", "read", "scanned", "single", "skip", "start", "total", "twisted",
-        "waiting",
+        "begin", "data", "ends", "language", "late", "next", "read", "scanned", "single", "skip", "start", "total",
+        "twisted", "waiting",
     )  # fmt: skip
 
     def __init__(self) -> None:
@@ -132,6 +136,7 @@ class Side:
         self.begin = self.total = 0  # how many bytes came before "data", and how many there were in all
         self.read = self.scanned = 0  # so much of "data" has been taken apart, and was searched as a whole
         self.single = 0  # and so much was searched packet by packet
+        self.language = ""  # what it was taken for at that time
         self.skip = 0  # so many of the next bytes don't matter
         self.start: Start | None = None
         self.twisted = False  # it has sent two versions of the same bytes
@@ -293,9 +298,9 @@ class Text:
         new = until - side.scanned
         if new > 0 and (complete or new >= until // 16 or until < ENOUGH or until >= MOST):
             said, first = (self.client.total, self.server.total), not side.begin
-            text = bytes(side.data[:until])
-            yield Message(self.protocol, back, {"payload": [text]}, said=said, first=first, old=side.scanned)
-            side.scanned = until
+            text, old = bytes(side.data[:until]), side.scanned if side.language == self.protocol else 0
+            side.scanned, side.language = until, self.protocol
+            yield Message(self.protocol, back, {"payload": [text]}, said=said, first=first, old=old)
 
     def _about(self, message: Message, side: Side) -> Message:
         message.raw, message.said = side.data, (self.client.total, self.server.total)

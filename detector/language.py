@@ -11,6 +11,7 @@ import base64
 import binascii
 import hashlib
 import ipaddress
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
@@ -82,7 +83,7 @@ WHERE = {
     "ip": (PAYLOAD, PACKET),
 }
 EVENTS = {"reassembly_overlap_different_data"}  # the only one that is noticed here: two versions of the same bytes
-IGNORED = {"gid", "target", "rawbytes", "priority", "tag"}
+IGNORED = {"gid", "target", "rawbytes", "priority", "tag", "rev"}
 HIDDEN = {  # parts of a request that people don't see in its address, and what to call them
     "http.header": "", "http.header.raw": "", "http.user_agent": "User-Agent: ", "http.cookie": "Cookie: ",
     "http.referer": "Referer: ", "http.content_type": "Content-Type: ", "http.request_body": "in the body: ",
@@ -637,7 +638,7 @@ class Often:
     seconds: int
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)
 class Rule:
     protocol: str
     source: Addresses
@@ -645,7 +646,6 @@ class Rule:
     target: Addresses
     target_ports: Ports
     both_ways: bool
-    line: str = ""
     sid: int = 0  # its number
     message: str = ""
     kind: str = ""  # Suricata's "classtype"
@@ -661,15 +661,38 @@ class Rule:
     event: str = ""  # something odd in the connection itself, in the words of Suricata
     silent: bool = False  # it only leaves a mark for another rule
     usable: bool = True
-    about: dict[str, list[str]] = field(default_factory=dict)  # what its authors say about it
+    place: int = 0  # rules with the same number are about the same addresses and ports
+    order: int = 1  # rules that leave marks come before those that look for them
+    needs: frozenset[str] = frozenset()  # the parts that a message must have
+    either: tuple[tuple[str, ...], ...] = ()  # and those where one of several is enough
+    metadata: str = ""  # what its authors say about it
     references: list[str] = field(default_factory=list)
 
     @property
-    def order(self) -> int:
-        """Rules that leave marks come before those that look for them."""
+    def about(self) -> dict[str, list[str]]:
+        """What its authors say about it. This is only read if the rule was true, because it takes much memory."""
+        found: dict[str, list[str]] = {}
+        for pair in self.metadata.split(","):
+            word, _, says = pair.strip().partition(" ")
+            if word:
+                found.setdefault(word, []).append(says.strip())
+        return found
+
+    def finish(self) -> None:
+        """Works out what is needed again and again."""
         does = {what for what, *_ in self.bits} | {what for what, *_ in self.marks}
         looks, leaves = bool(does & {"isset", "isnotset"}), bool(does & {"set", "unset", "toggle"})
-        return 2 + (not leaves) if looks else 0 if leaves else 1
+        self.order = 2 + (not leaves) if looks else 0 if leaves else 1
+        self.needs = frozenset(part.names[0] for part in self.parts if len(part.names) == 1)
+        self.either = tuple(part.names for part in self.parts if len(part.names) > 1)
+
+    def fits(self, protocol: str, back: bool, udp: bool) -> bool:
+        """Is it about this kind of message at all?"""
+        return (
+            (self.back is None or self.back == back)
+            and (self.protocol in ("ip", protocol) or self.protocol == ("udp" if udp else "tcp"))
+            and all((protocol == language) == yes for language, yes in self.spoken)
+        )
 
     def trick(self, message: Message) -> str:
         """The words that made the rule true, if the address of the page doesn't show them."""
@@ -709,6 +732,7 @@ class Reader:
         self.variables = VARIABLES | (variables or {})
         self.addresses: dict[str, Addresses] = {}  # thousands of rules share the same ones
         self.ports: dict[str, Ports] = {}
+        self.places: dict[tuple[str, ...], int] = {}
 
     def rule(self, line: str) -> Rule:
         head = self.HEAD.fullmatch(line)
@@ -732,29 +756,26 @@ class Reader:
             self.addresses[target],
             self.ports[target_ports],
             way == "<>",
-            line,
         )
         self._options(rule, rest, WHERE.get(protocol))
         if not rule.sid:
             raise NotSupported("no sid")
+        rule.place = self.places.setdefault((source, source_ports, way, target, target_ports), len(self.places))
+        rule.finish()
         return rule
 
-    @staticmethod
-    def options(text: str) -> Iterator[tuple[str, str]]:
+    # Up to the next ";" that isn't between quotes. After a "\", every letter is just a letter
+    OPTION = re.compile(r'[^;"\\]*(?:(?:\\.|"[^"\\]*(?:\\.[^"\\]*)*")[^;"\\]*)*;', re.S)
+
+    @classmethod
+    def options(cls, text: str) -> Iterator[tuple[str, str]]:
         """The pairs of name and value between the brackets."""
-        begin, quoted, skip = 0, False, False
-        for i, letter in enumerate(text):
-            if skip:
-                skip = False
-            elif letter == "\\":
-                skip = True
-            elif letter == '"':
-                quoted = not quoted
-            elif letter == ";" and not quoted:
-                name, _, value = text[begin:i].partition(":")
-                yield name.strip(), value.strip()
-                begin = i + 1
-        if text[begin:].strip():
+        end = 0
+        while found := cls.OPTION.match(text, end):
+            name, _, value = found[0][:-1].partition(":")
+            yield name.strip(), value.strip()
+            end = found.end()
+        if text[end:].strip():
             raise NotSupported("the end is missing")
 
     def _options(self, rule: Rule, text: str, where: tuple[str, ...] | None) -> None:
@@ -864,8 +885,7 @@ class Reader:
         elif name == "reference":
             rule.references.append(value)
         elif name == "metadata":
-            for word, _, says in (pair.partition(" ") for pair in words):
-                rule.about.setdefault(word, []).append(says.strip())
+            rule.metadata += value + ","
         elif name == "flowbits" and words[0] != "noalert":
             rule.bits.append((words[0], tuple(bit.strip() for bit in words[1].split("|"))))
         elif name == "xbits" and words[0] != "noalert":
@@ -891,7 +911,5 @@ class Reader:
             rule.spoken.append((value.removeprefix("!"), not value.startswith("!")))
         elif name == "stream-event" and value in EVENTS:
             rule.event = value
-        elif name == "rev":
-            rule.about["rev"] = [value]
         elif name not in IGNORED:
             raise NotSupported(name)

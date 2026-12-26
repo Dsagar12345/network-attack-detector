@@ -5,6 +5,7 @@ one big search that looks for all of them at the same time. Only the few rules w
 are then checked exactly. language.py knows how a single rule is written and checked.
 """
 
+import operator
 import pathlib
 import time
 from collections import Counter
@@ -19,6 +20,8 @@ from .text import Change, Message
 BUDGET = 0.2  # seconds for one message. After that it is given up, so that nobody can bring this to a halt
 STRIKES = 5  # if a rule was too slow so many times, somebody is using it to do that. Then it is switched off
 MOST = 200_000  # so many counters are kept
+ORDER = operator.attrgetter("order")
+Searches = tuple[list[Rule], list[tuple[tuple[Change, ...], BytesAhoCorasick, list[list[Rule]]]]]
 
 
 @dataclass(slots=True)
@@ -35,6 +38,7 @@ class Talk:
     bits: set[str] = field(default_factory=set)  # the marks that rules have left on this connection
     found: set[tuple[int, bool]] = field(default_factory=set)  # rules that were true for all that a side has said
     maybe: dict[tuple[int, bool], Rule] = field(default_factory=dict)  # and those whose word was there
+    places: dict[tuple[int, bool], bool] = field(default_factory=dict)  # which rules are about these two computers
 
 
 class Rules:
@@ -51,9 +55,10 @@ class Rules:
         self.paused: list[Rule] = []
         self.longest = 0  # the longest word that the big search looks for in a payload
         self.events: dict[str, list[Rule]] = {}
-        # Part of a message -> its big searches, and rules without a word for them
-        self.searches: dict[str, list[tuple[tuple[Change, ...], BytesAhoCorasick, list[list[Rule]]]]] = {}
-        self.wordless: dict[str, list[Rule]] = {}
+        # Part of a message -> the rules that look for a word there: how the part is changed, the word, and the rule.
+        # An empty word means that there is none for the big search
+        self.words: dict[str, list[tuple[tuple[Change, ...], bytes, Rule]]] = {}
+        self.searches: dict[tuple[str, str, bool, bool], Searches] = {}
         self.lists: dict[tuple[int, int], dict[int, list[Rule]]] = {}  # rules that only name addresses
         self.everywhere: list[Rule] = []  # rules that name neither words nor addresses
         self.counts: dict[tuple, tuple[float, int]] = {}  # for "so many times in so many seconds"
@@ -93,8 +98,7 @@ class Rules:
 
     def prepare(self) -> None:
         """Sorts the rules by the fastest way to find out if they could be true."""
-        words: dict[tuple[str, tuple[Change, ...]], dict[bytes, list[Rule]]] = {}
-        self.searches, self.wordless, self.lists, self.everywhere, self.events = {}, {}, {}, [], {}
+        self.words, self.searches, self.lists, self.everywhere, self.events = {}, {}, {}, [], {}
         for rule in self.all.values():
             if rule.event:
                 self.events.setdefault(rule.event, []).append(rule)
@@ -106,13 +110,24 @@ class Rules:
                 if PAYLOAD in part.names:
                     self.longest = max(self.longest, len(word))
                 for name in part.names:
-                    words.setdefault((name, changes), {}).setdefault(word, []).append(rule)
+                    self.words.setdefault(name, []).append((changes, word, rule))
             else:
                 for name in rule.parts[0].names:
-                    self.wordless.setdefault(name, []).append(rule)
-        for (name, changes), some in words.items():
-            search = BytesAhoCorasick(list(some))
-            self.searches.setdefault(name, []).append((changes, search, list(some.values())))
+                    self.words.setdefault(name, []).append(((), b"", rule))
+
+    def _search(self, name: str, protocol: str, back: bool, udp: bool) -> "Searches":
+        """The big searches for one part of one kind of message. They are made when they are first needed."""
+        wordless, words = list[Rule](), dict[tuple[Change, ...], dict[bytes, list[Rule]]]()
+        for changes, word, rule in self.words.get(name, ()):
+            if not rule.fits(protocol, back, udp):
+                continue
+            if word:
+                words.setdefault(changes, {}).setdefault(word, []).append(rule)
+            else:
+                wordless.append(rule)
+        return wordless, [
+            (changes, BytesAhoCorasick(list(some)), list(some.values())) for changes, some in words.items()
+        ]
 
     def _list(self, rule: Rule) -> None:
         for who in (rule.source, rule.target):
@@ -130,27 +145,35 @@ class Rules:
         "From a bad address to us" also means that one of us calls it, because then it answers. But "from
         us to a bad address" doesn't mean that it calls us.
         """
-        found = {rule.sid: rule for rule in self.everywhere}
+        found = dict.fromkeys(self.everywhere)
         for address in (talk.source, talk.target):
             number, bits = int.from_bytes(address), len(address) * 8
             for (size, prefix), nets in self.lists.items():
                 if size == bits:
                     for rule in nets.get(number >> (bits - prefix), ()):
-                        found[rule.sid] = rule
-        if not found:
-            return []
-        answers = {sid: rule for sid, rule in found.items() if rule.source.exact}
-        return self._true(found, Message("", False), talk) + self._true(answers, Message("", True), talk)
+                        found[rule] = None
+        calls = {rule.sid: rule for rule in found if rule.fits("", False, talk.udp)}
+        answers = {rule.sid: rule for rule in found if rule.source.exact and rule.fits("", True, talk.udp)}
+        return self._true(calls, Message("", False), talk) + self._true(answers, Message("", True), talk)
 
     def event(self, name: str, talk: Talk) -> list[Rule]:
         """The rules about something odd in the connection itself."""
-        return self._true({rule.sid: rule for rule in self.events.get(name, ())}, Message("", False), talk)
+        found = {rule.sid: rule for rule in self.events.get(name, ()) if rule.fits("", False, talk.udp)}
+        return self._true(found, Message("", False), talk)
 
     def check(self, message: Message, talk: Talk) -> list[Rule]:
         """The rules that are true for this message."""
         found: dict[int, Rule] = {}
         for name in message.parts:
-            for changes, search, rules in self.searches.get(name, ()):
+            if name not in self.words:
+                continue
+            kind = name, message.protocol, message.back, talk.udp
+            if not (searches := self.searches.get(kind)):
+                searches = self.searches[kind] = self._search(*kind)
+            wordless, big = searches
+            for rule in wordless:
+                found[rule.sid] = rule
+            for changes, search, rules in big:
                 for piece in message.pieces(name, changes):
                     text = piece.low
                     if message.old and not changes:  # the rest was searched the last time
@@ -158,10 +181,10 @@ class Rules:
                     for which in {which for which, _, _ in search.find_matches_as_indexes(text, overlapping=True)}:
                         for rule in rules[which]:
                             found[rule.sid] = rule
-            for rule in self.wordless.get(name, ()):
-                found[rule.sid] = rule
         if PAYLOAD in message.parts:  # the word was there before, and now there may be the rest
-            found |= {sid: rule for (sid, back), rule in talk.maybe.items() if back == message.back}
+            for (sid, back), rule in talk.maybe.items():
+                if back == message.back and rule.fits(message.protocol, back, talk.udp):
+                    found[sid] = rule
             talk.maybe |= {
                 (sid, message.back): rule for sid, rule in found.items() if (sid, message.back) not in talk.maybe
             }
@@ -172,7 +195,7 @@ class Rules:
         matches, whole, work = list[Rule](), PAYLOAD in message.parts, time.thread_time()
         now = time.monotonic()
         until = now + BUDGET
-        for rule in sorted(found.values(), key=lambda rule: rule.order):
+        for rule in sorted(found.values(), key=ORDER) if len(found) > 1 else found.values():
             if whole and (rule.sid, message.back) in talk.found:
                 continue
             true = self.true(rule, message, talk)
@@ -210,28 +233,25 @@ class Rules:
             return False
 
     def fits(self, rule: Rule, message: Message, talk: Talk) -> bool:
-        """Is the rule about this kind of connection, and about this side of it?"""
-        if rule.back is not None and rule.back != message.back:
-            return False
-        if rule.protocol not in ("ip", message.protocol) and rule.protocol != ("udp" if talk.udp else "tcp"):
-            return False
-        if rule.established and not talk.established:
-            return False
-        if rule.counted and not message.first and PAYLOAD in message.parts:
-            return False
-        if not all(any(message.has(name) for name in part.names) for part in rule.parts):
-            return False
+        """Is the rule about these two computers, and does the message have what it asks for?"""
         one, two = (talk.source, talk.source_port), (talk.target, talk.port)
         if message.back:
             one, two = two, one
-        if not self.between(rule, one, two) and not (rule.both_ways and self.between(rule, two, one)):
+        there = talk.places.get((rule.place, message.back))
+        if there is None:  # thousands of rules are about the same places
+            there = self.between(rule, one, two) or (rule.both_ways and self.between(rule, two, one))
+            talk.places[rule.place, message.back] = there
+        if not there or (rule.established and not talk.established):
+            return False
+        if rule.counted and not message.first and PAYLOAD in message.parts:
+            return False
+        names = message.names()
+        if not rule.needs <= names or not all(any(name in names for name in some) for some in rule.either):
             return False
         for who, test in rule.sizes:
             client, server = (test(size + 1) for size in message.said)  # Suricata counts the greeting, too
             if not {"client": client, "server": server, "both": client and server}.get(who, client or server):
                 return False
-        if any((message.protocol == language) != yes for language, yes in rule.spoken):
-            return False
         for what, bits in rule.bits:
             if what in ("isset", "isnotset") and any(bit in talk.bits for bit in bits) != (what == "isset"):
                 return False

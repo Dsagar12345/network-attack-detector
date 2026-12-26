@@ -9,6 +9,8 @@ The alerts go to a database. To see them, start the page with python -m detector
 """
 
 import argparse
+import contextlib
+import ctypes
 import gzip
 import json
 import pathlib
@@ -285,6 +287,7 @@ class Sensor:
             new = Rules(old.variables).load(*old.paths)
             with lock:
                 new.counts, new.marks, listener.rules = old.counts, old.marks, new
+            give_back()
             self.tell(f"The rules have changed. Now there are {len(new.all):,} for known attacks.")
 
         self.reading = threading.Thread(target=read_them, daemon=True)
@@ -330,6 +333,12 @@ class Sensor:
             raise failed[0]
 
 
+def give_back() -> None:
+    """Reading the model and the rules takes twice as much memory as keeping them. Linux has to be asked for it."""
+    with contextlib.suppress(OSError, AttributeError, TypeError):  # Windows and Macs don't have this
+        ctypes.CDLL(None).malloc_trim(0)
+
+
 def watch(sensor: Sensor, sources: list[str]) -> None:
     """Reads the recordings, or watches the network card until somebody presses Ctrl+C."""
     if sources == ["-"]:
@@ -370,6 +379,7 @@ def main() -> None:
             rules = Rules({"HOME_NET": f"[{args.home}]"} if args.home else None).load(*(args.rules or [RULES]))
             print(f"{len(rules.all):,} rules for known attacks.", flush=True)
         sensor = Sensor(Detector(Model(), rules), store, what, lambda text: print(text, flush=True))
+        give_back()
         watch(sensor, args.source)
     except sqlite3.OperationalError as error:
         sys.exit(f"{args.database}: {error}")
