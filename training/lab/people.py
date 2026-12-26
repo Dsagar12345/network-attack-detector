@@ -6,6 +6,7 @@ people.py --one-address     60 people behind one address, as in an office
 
 import argparse
 import asyncio
+import os
 import random
 import struct
 import subprocess
@@ -23,6 +24,14 @@ def own_addresses(first, many):
     for address in addresses:
         subprocess.run(["ip", "address", "add", f"{address}/24", "dev", "eth0"], check=False, stderr=subprocess.DEVNULL)
     return addresses
+
+
+def go_far_away(far=True):
+    """From now on, everything that this container sends goes through far.py, or not any more."""
+    subprocess.run(["ethtool", "-K", "eth0", "tx", "off"], check=True, stdout=subprocess.DEVNULL)
+    for place in ("10.30.0.10/31", "10.30.0.250/32"):
+        way = ["replace", place, "via", "10.30.0.2"] if far else ["delete", place]
+        subprocess.run(["ip", "route", *way], check=far, stderr=subprocess.DEVNULL)
 
 
 async def get(session, url):
@@ -86,6 +95,8 @@ async def main():
     parser.add_argument("--minutes", type=float, default=25)
     args = parser.parse_args()
     addresses = ["10.30.0.50"] * 60 if args.one_address else own_addresses(101, 30)
+    if os.environ.get("FAR"):
+        go_far_away()
     until = time.time() + 60 * args.minutes
     await asyncio.gather(*(person(address, until) for address in addresses))
 

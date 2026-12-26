@@ -5,7 +5,9 @@ import zlib
 
 import numpy as np
 
-from .dataset import FAMILIES
+from detector.features import NAMES
+
+from .dataset import FAMILIES, UNCLEAR
 
 DAYS = {
     "2017": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
@@ -20,12 +22,40 @@ DAYS = {
         "Thursday-01-03-2018",
         "Friday-02-03-2018",
     ],
-    "own": ["training-lab"],
+    "own": ["near", "far"],
 }
+PRAGUE = "prague", "all"  # harmless, and only for the exam
+UNIVERSITY = b"131.202."  # New Brunswick, where the recordings of 2018 were made
 EVERY = {"2017": 2, "2018": 8, "own": 1}  # of the harmless connections of 2018, every eighth one is enough for training
 MOST = 20_000  # and so many connections of each attack
 INPUTS = ("numbers", "sizes", "gaps", "flags")
 TRAINED = FAMILIES[:6]  # everything but "exploit": there is only one, so it is kept for the test
+
+
+def find_strangers(day):
+    """Real attackers, and the researchers themselves, in the recordings of 2018.
+
+    The computers of 2018 were reachable from the whole internet, and strangers tried passwords on
+    their Remote Desktop all day long. The labels don't mention them, so dataset.py left all calls
+    from the internet UNCLEAR. But whoever makes at least 100 new calls to the Remote Desktop of one
+    computer in a day is guessing. I looked into nine recordings, and all of these calls bring user
+    names, one after the other. The researchers called it too, from their university, with a few long
+    sessions. These are the only ordinary Remote Desktop sessions in the data.
+    """
+    desktop = (day["port"] == 3389) & (day["family"] == UNCLEAR)
+    talks = day["numbers"][:, NAMES.index("bytes from source")] > 0
+    new = desktop & talks & (day["numbers"][:, NAMES.index("beginning seen")] > 0)
+    pair = np.char.add(np.char.add(day["source"], b" "), day["place"].astype("S6"))
+    pairs, count = np.unique(pair[new], return_counts=True)
+    guessing = desktop & talks & np.isin(pair, pairs[count >= 100])
+    day["family"][guessing] = FAMILIES.index("guessing")
+    day["attack"][guessing] = np.char.add("stranger ", day["source"][guessing].astype("U"))
+    day["family"][desktop & np.char.startswith(day["source"], UNIVERSITY)] = 0
+
+
+def group(attacks):
+    """All strangers together count as one attack, or they would outweigh all others."""
+    return np.where(np.char.startswith(attacks, "stranger "), "strangers", attacks)
 
 
 def is_test(day, network):
@@ -34,13 +64,16 @@ def is_test(day, network):
     In 2017, that is the end of each day. In 2018, where every computer has its own recording, it
     is 30% of the computers. In my own network, it is everything in the last 30% of the time.
     Picking connections at random instead would be cheating: thousands of them are almost the
-    same, so the model would already know most of the test.
+    same, so the model would already know most of the test. For the same reason, strangers with
+    neighbouring addresses are either all for the training or all for the test.
     """
     if network == "own":
         first, last = day["begin"].min(), day["begin"].max()
         return day["begin"] > first + 0.7 * (last - first)
+    strangers = np.char.startswith(day["attack"], "stranger ")
     test = day["family"] == FAMILIES.index("exploit")
-    for attack in np.unique(day["attack"][day["family"] > 0]):
+    test[strangers] = [zlib.crc32(name.rsplit(".", 1)[0].encode()) % 10 >= 7 for name in day["attack"][strangers]]
+    for attack in np.unique(day["attack"][(day["family"] > 0) & ~strangers]):
         test |= _last(day["begin"], (day["attack"] == attack) & (day["family"] > 0) & ~test)
     harmless = day["family"] == 0
     if network == "2017":
@@ -60,6 +93,8 @@ def load(folder, network, name):
     """One whole day."""
     with np.load(pathlib.Path(folder) / network / f"{name}.npz") as file:
         day = {key: file[key] for key in file.files}
+    if network == "2018":
+        find_strangers(day)
     day["test"] = is_test(day, network)
     return day
 
@@ -70,6 +105,7 @@ def training_data(folder, networks, without=None, inputs=INPUTS):
     for network in networks:
         for name in DAYS[network]:
             day = load(folder, network, name)
+            day["attack"] = group(day["attack"])
             keep = ~day["test"] & np.where(
                 day["family"] == 0, np.arange(len(day["test"])) % EVERY[network] == 0, day["family"] > 0
             )

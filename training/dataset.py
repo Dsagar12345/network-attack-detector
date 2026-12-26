@@ -2,7 +2,8 @@
 
     python -m training.dataset 2017 Tuesday                 one day, straight from the internet
     python -m training.dataset 2018 Friday-16-02-2018
-    python -m training.dataset own recording.pcap           a recording of training/lab
+    python -m training.dataset own near --recordings folder what training/lab/record.sh has recorded
+    python -m training.dataset prague all                   only harmless traffic, only for the exam
 
 The times and addresses of the attacks of 2017 and 2018 are in attacks.csv. They come from Liu,
 Engelen and others, who found many wrong labels in both datasets and corrected them:
@@ -128,12 +129,12 @@ def label_own(rows, log):
     """In my own recording, every attacker has an address, and the log says what it did when."""
     family, attack = np.zeros(len(rows["begin"]), np.int8), np.full(len(rows["begin"]), "", "U40")
     for row, source in enumerate(rows["source"].tolist()):
-        if rows["target"][row] == BOSS:
+        if source in OWN_ATTACKERS:
+            family[row] = FAMILIES.index(OWN_ATTACKERS[source])
+        elif rows["target"][row] == BOSS:
             family[row], attack[row] = FAMILIES.index("control"), f"bot {source.decode()}"
-        elif source in OWN_ATTACKERS or not source.startswith(
-            (b"10.30.0.", b"fe80", b"::")
-        ):  # one flood comes from made-up addresses
-            family[row] = FAMILIES.index(OWN_ATTACKERS.get(source, "dos"))
+        elif not source.startswith((b"10.30.0.", b"fe80", b"::")):  # one flood comes from made-up addresses
+            family[row] = FAMILIES.index("dos")
     for number, step in enumerate(log):
         during = (
             (rows["begin"] >= step["begin"] - 0.5)
@@ -143,6 +144,10 @@ def label_own(rows, log):
         )
         attack[during] = f"{number}: {step['command'].removeprefix('sh -c ')}"[:40]
     return family, attack
+
+
+def all_harmless(rows):
+    return np.zeros(len(rows["begin"]), np.int8), np.full(len(rows["begin"]), "", "U40")
 
 
 class Collection:
@@ -219,14 +224,11 @@ def build(recordings, label, most, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("network", choices=["2017", "2018", "own"])
-    parser.add_argument("day", help='for the network "own", the file with the recording')
+    parser.add_argument("network", choices=["2017", "2018", "own", "prague"])
+    parser.add_argument("day")
     parser.add_argument("--to", type=pathlib.Path, default=pathlib.Path("data"))
     parser.add_argument(
-        "--log",
-        type=pathlib.Path,
-        default=pathlib.Path("/tmp/training-lab/attacks.jsonl"),  # noqa: S108 - record.sh puts it there
-        help='what happened when in the network "own"',
+        "--recordings", type=pathlib.Path, default=pathlib.Path("data"), help="where record.sh put them"
     )
     parser.add_argument(
         "--computers",
@@ -240,17 +242,23 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
 
     if args.network == "own":
-        name, log = pathlib.Path(args.day).stem, [json.loads(line) for line in args.log.read_text().splitlines()]
+        recording, log = args.recordings / f"{name}.pcap", (args.recordings / f"{name}.jsonl").read_text()
+        steps = [json.loads(line) for line in log.splitlines()]
         views = {
             "switch": lambda packets: packets,
             "server a": lambda packets: only("10.30.0.10", packets),
             "server b": lambda packets: only("10.30.0.11", packets),
         }
         recordings = {
-            place: (lambda view=view: view(download.read(open(args.day, "rb", 1 << 20))))
+            place: (lambda view=view: view(download.read(open(recording, "rb", 1 << 20))))
             for place, view in views.items()
         }
-        data = build(recordings, lambda rows: label_own(rows, log), args.most, name)
+        data = build(recordings, lambda rows: label_own(rows, steps), args.most, name)
+    elif args.network == "prague":
+        recordings = {
+            number: (lambda number=number: download.packets_prague(number)) for number in download.FILES_PRAGUE
+        }
+        data = build(recordings, all_harmless, args.most, name)
     else:
         day_rules = rules(args.network, args.day)
         if args.network == "2017":

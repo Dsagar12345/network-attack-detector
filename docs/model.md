@@ -1,0 +1,96 @@
+# The model
+
+What the detector's model is, what it learned from, and how far you can trust it. The tables on this page come from [results](../results) and [model/card.json](../model/card.json). `python -m training.report` writes them.
+
+## What it does
+
+It is a random forest: 200 decision trees that vote. It gets 41 numbers about one connection, and says how sure it is that the connection is harmless, a port scan, password guessing, a denial of service, an attack on a website or remote control.
+
+A connection is suspicious if the model is less than 30% sure that it is harmless. One suspicious connection is never an alert. It takes three within five minutes, from the same address, or for a denial of service, against the same service.
+
+The file is [model/detector.onnx](../model). ONNX is a format for models that can only calculate. The usual format of scikit-learn can run any program when it is loaded, so nobody should download a model like that.
+
+## The numbers it sees
+
+30 numbers describe the connection itself, and 11 what happened around it. The model doesn't get to see any address, port or time of day, because it would only learn the addresses of the training data by heart. It would also be right for the wrong reason: in the recordings of 2017, all attacks come from the same address.
+
+| | Numbers |
+| --- | --- |
+| How it went | TCP or UDP, whether it was accepted, and how each side ended it |
+| How much was sent | packets and bytes from each side, and how big the packets are and how much that varies |
+| When | how long it took, and the gaps between the packets, for each side |
+| Around it, in the last minute | how many computers and services this computer called, how many of its calls got no data back, how many others call this service, and how many calls are open at the same time |
+| Around it, in the last ten minutes | how many times it called this service in a row, how regularly, and whether these calls all looked the same |
+
+These are the ones that help the model most. A share of 10% means that a tenth of what the trees learned comes from this number:
+
+<!-- importance -->
+<!-- end importance -->
+
+[detector/features.py](../detector/features.py) has them all.
+
+## What it learned from
+
+| Network | What it is | Where it comes from |
+| --- | --- | --- |
+| 2017 | An office with 14 computers, attacked over five days | [CICIDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), 52 GB of recorded packets |
+| 2018 | A company with hundreds of computers in Amazon's cloud, attacked over nine days | [CSE-CIC-IDS2018](https://www.unb.ca/cic/datasets/ids-2018.html), one recording for each computer. I used the attacked computers and 40 others of each day. |
+| Own | Two servers, 90 people, 14 harmless programs, 20 bots and four attackers with 55 different attacks | [training/lab](../training/lab), recorded twice: once with everybody close together, and once with most of them far away |
+| Prague | Harmless traffic only: people visit hundreds of websites, one shares files, one chats for 22 hours. **Only for the test.** | [The Stratosphere lab](https://www.stratosphereips.org/datasets-normal) of the Czech Technical University |
+
+The labels of 2017 and 2018 have many mistakes. I used the times and addresses that [Liu, Engelen and others](https://intrusion-detection.distrinet-research.be/CNS2022/) corrected, and left out what stays unclear: calls that got nowhere, and what an attacker's computer does besides attacking.
+
+Those two networks have almost no harmless visitors who come from outside, no monitoring programs and no backups. An office like that doesn't exist, and a detector that only knows it would take all of these for attacks. That's why I made a third one.
+
+### Real attackers
+
+The computers of 2018 could be reached from the whole internet, and strangers tried passwords on their Remote Desktop all day long. The labels don't mention them. A model that learns from these labels learns that this is harmless.
+
+I looked into nine of the recordings. Some of these addresses try one user name after the other. Neighbouring addresses even share a list: one tries the names that start with A, another one those with D and E. So every address that made at least 100 new calls to the Remote Desktop of one computer in a day counts as password guessing here. These are 223 addresses with 665,286 attempts. The same rule leaves out the researchers, who used Remote Desktop to look after their computers. They made a few long calls.
+
+## How good is it?
+
+### In a network that it knows
+
+The last 30% of every attack, and 30% of the harmless traffic, were kept out of the training. Neighbours among the real attackers are either all in the training or all in the test.
+
+<!-- test -->
+<!-- end test -->
+
+### In a network that it has never seen
+
+This is the harder question, and the one that matters. So I trained each model on two networks and let it watch the third one, and Prague too.
+
+<!-- networks -->
+<!-- end networks -->
+
+Each model has its own threshold here: the lowest one with at most one false alert in all of these networks together.
+
+### Attacks that it has never seen
+
+What if somebody attacks in a way that wasn't in the training at all? I left out one kind of attack at a time, and let the model watch it.
+
+<!-- unknown -->
+<!-- end unknown -->
+
+So don't count on it for something new. It finds what is similar to what it knows.
+
+## When it stops being right
+
+Networks change, and yours isn't the one that the model learned from. The page compares the harmless traffic of your network with the training, number by number, with the population stability index that banks use for the same purpose. If a number is very different, the page says so. This doesn't mean that the detector is wrong, but that nobody has checked it for traffic like that.
+
+## Train it again
+
+```
+pip install -r requirements-training.txt
+python -m training.dataset 2017 Monday          # and so on, five days
+python -m training.dataset 2018 Friday-16-02-2018    # and so on, nine days
+training/lab/record.sh data                     # on Linux, takes an hour
+python -m training.dataset own near
+python -m training.dataset own far
+python -m training.train
+```
+
+[training/days.py](../training/days.py) has the names of all days. The recordings are read over the internet while they arrive, so they don't need space on the disk, but it takes a few hours. The prepared data needs 1 GB of disk space, and the training 8 GB of memory.
+
+`python -m training.compare` makes the comparison above, which takes about three hours without a graphics card. It also needs `python -m training.dataset prague all`.

@@ -1,8 +1,9 @@
 """Which model is the best in a network that it has never seen?
 
-    python -m training.compare            trains 4 models on each network and lets them watch the other one
+    python -m training.compare            each model learns from two networks and then watches the third
     python -m training.compare --unknown  leaves out one family of attacks at a time
 
+After each round, the models also watch a fourth network, in Prague, where nothing bad happens.
 The results go to results/, and report.py puts them into README.md.
 """
 
@@ -14,66 +15,87 @@ import time
 import numpy as np
 
 from .dataset import FAMILIES
-from .days import DAYS, load, training_data
+from .days import DAYS, PRAGUE, group, load, training_data
 from .exam import mark, watch
 from .models import MODELS, Forest
+from .train import THRESHOLD
 
 THRESHOLDS = [0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 0.995, 0.998, 0.999]
 RESULTS = pathlib.Path(__file__).parent.parent / "results"
 
 
-def examine(folder, network, models, thresholds):
-    """Every model watches every day of the network. {model: {threshold: {"noticed": ..., "false": ...}}}"""
-    results = {model: {str(t): {"noticed": {}, "false": 0} for t in thresholds} for model in models}
-    for name in DAYS[network]:
-        day = load(folder, network, name)
-        for model, trained in models.items():
-            sure = trained.ask(day)
-            for threshold in thresholds:
-                if (1 - sure[day["family"] == 0, 0] > threshold).mean() > 0.02:
-                    results[model][str(threshold)]["false"] = None  # far too many to be useful, and slow to count
-                    continue
-                noticed, false = mark(day, network, name, watch(day, sure, threshold))
-                result = results[model][str(threshold)]
-                result["noticed"] |= {
-                    f"{name}: {attack}": None if after is None else round(after) for attack, after in noticed.items()
-                }
-                if result["false"] is not None:
-                    result["false"] += len(false)
-        print(f"  watched {network} {name}", flush=True)
-    return results
-
-
-def between_networks(folder):
+def another_network(folder: pathlib.Path) -> dict:
+    """{network that is watched: {model: {threshold: what examine() says}}}"""
     results = {}
-    for home, away in (("2018", "2017"), ("2017", "2018")):
-        data, models = training_data(folder, [home]), {}
+    for away in DAYS:
+        home = [network for network in DAYS if network != away]
+        data, models = training_data(folder, home), {}
         for name, make in MODELS.items():
             begin = time.time()
             models[name] = make().train(data)
-            print(
-                f"{name}: trained on {len(data['family']):,} connections of {home} in {time.time() - begin:.0f} s",
-                flush=True,
-            )
-        results[f"trained on {home}, watched {away}"] = examine(folder, away, models, THRESHOLDS)
+            print(f"{name}: learned from {len(data['family']):,} connections of {home}", end=" ", flush=True)
+            print(f"in {time.time() - begin:.0f} s", flush=True)
+        del data
+        results[away] = {name: examine(folder, away, DAYS[away], model) for name, model in models.items()}
+        results[f"prague, without {away}"] = {
+            name: examine(folder, PRAGUE[0], PRAGUE[1:], model) for name, model in models.items()
+        }
+        (RESULTS / "another-network.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
     return results
 
 
-def unknown_attacks(folder, threshold=0.7):
-    results = {}
+def examine(folder: pathlib.Path, network: str, days, model) -> dict:
+    """Lets a model watch every day of a network, with one threshold after the other.
+
+    {threshold: {"noticed": {attack: after how many seconds, or None}, "false": how many false alerts,
+    "strangers": [how many of them were noticed, how many there were]}}
+    """
+    results = {str(threshold): {"noticed": {}, "false": 0, "strangers": [0, 0]} for threshold in THRESHOLDS}
+    for name in days:
+        day = load(folder, network, name)
+        sure = model.ask(day)
+        for threshold in THRESHOLDS:
+            result = results[str(threshold)]
+            if (1 - sure[day["family"] == 0, 0] > threshold).mean() > 0.02:
+                result["false"] = None  # far too many to be useful, and slow to count
+                continue
+            noticed, false = mark(day, watch(day, sure, threshold))
+            for attack, after in noticed.items():
+                if attack.startswith("stranger "):
+                    result["strangers"][0] += after is not None
+                    result["strangers"][1] += 1
+                else:
+                    result["noticed"][f"{name}: {attack}"] = None if after is None else round(after)
+            if result["false"] is not None:
+                result["false"] += len(false)
+    print(f"  watched {network}:", {t: summary(result) for t, result in results.items()}, flush=True)
+    return results
+
+
+def summary(result: dict) -> str:
+    noticed, (known, all_of_them) = result["noticed"].values(), result["strangers"]
+    text = f"{sum(after is not None for after in noticed)}/{len(noticed)} noticed, {result['false']} false"
+    return text + (f", {known}/{all_of_them} strangers" if all_of_them else "")
+
+
+def unknown_attacks(folder: pathlib.Path) -> dict:
+    """{family that the model has never seen: {attack: after how many seconds it was noticed, or None}}"""
+    results: dict[str, dict] = {}
     for family in FAMILIES[1:6]:
-        model, results[family] = Forest().train(training_data(folder, DAYS, without=family, inputs=("numbers",))), {}
+        model = Forest().train(training_data(folder, DAYS, without=family, inputs=("numbers",)))
+        results[family] = {}
         for network in DAYS:
             for name in DAYS[network]:
                 day = load(folder, network, name)
-                of_family = np.unique(day["attack"][day["family"] == FAMILIES.index(family)])
-                if len(of_family):
-                    noticed, _ = mark(day, network, name, watch(day, model.ask(day), threshold))
-                    results[family] |= {
-                        f"{network} {name}: {attack}": None if noticed[attack] is None else round(noticed[attack])
-                        for attack in of_family.tolist()
-                    }
-        print(family, results[family], flush=True)
+                day["attack"] = group(day["attack"])
+                attacks = np.unique(day["attack"][day["family"] == FAMILIES.index(family)]).tolist()
+                if attacks:
+                    noticed, _ = mark(day, watch(day, model.ask(day), THRESHOLD))
+                    for attack in attacks:
+                        after = noticed.get(attack)
+                        results[family][f"{network} {name}: {attack}"] = None if after is None else round(after)
+        print(family, sum(v is not None for v in results[family].values()), "of", len(results[family]), flush=True)
+        (RESULTS / "unknown-attacks.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
     return results
 
 
@@ -83,9 +105,7 @@ if __name__ == "__main__":
     parser.add_argument("--unknown", action="store_true")
     args = parser.parse_args()
     RESULTS.mkdir(exist_ok=True)
-    name, results = (
-        ("unknown-attacks", unknown_attacks(args.data))
-        if args.unknown
-        else ("another-network", between_networks(args.data))
-    )
-    (RESULTS / f"{name}.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
+    if args.unknown:
+        unknown_attacks(args.data)
+    else:
+        another_network(args.data)

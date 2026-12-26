@@ -6,9 +6,12 @@ import json
 import os
 import pathlib
 import struct
+import subprocess
+import sys
 import threading
 import time
 
+import numpy as np
 import pytest
 from handmade import ACK, RST, SYN, Talk, pcap
 
@@ -138,6 +141,20 @@ def test_the_model_is_the_one_on_the_card(model):
     assert model.card["numbers"] == NAMES and model.families[0] == "harmless"
 
 
+def test_nobody_is_called(tmp_path):
+    """ONNX Runtime would send usage data to Microsoft, and keeps an ID for that in the home folder."""
+    environment = {key: value for key, value in os.environ.items() if key not in ("CI", "GITHUB_ACTIONS")}
+    done = subprocess.run(
+        [sys.executable, "-c", "from detector.model import Model; Model()"],
+        env=environment | {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)},
+        cwd=pathlib.Path(__file__).parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "telemetry" not in done.stderr.lower() and not list(tmp_path.rglob("*"))
+
+
 def test_reasons_are_plausible(sensor):
     sensor.recording(pcap(scan(1000.0)))
     (alert,) = sensor.store.alerts()
@@ -148,8 +165,6 @@ def test_drift(model):
     """The card's own network looks familiar, and a very different one doesn't."""
     detector = Detector(model)
     assert detector.drift.result() is None, "too early to say"
-    import numpy as np
-
     chance = np.random.default_rng(0)
     usual = np.array(
         [

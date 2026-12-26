@@ -1,12 +1,16 @@
 """Loads the trained model and asks it about connections."""
 
 import json
+import os
 import pathlib
 from typing import Any
 
 import numpy as np
-import onnxruntime
 from numpy.typing import NDArray
+
+# ONNX Runtime sends usage data to Microsoft, unless this is set before it loads. A sensor shouldn't call anybody.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+import onnxruntime
 
 from .connections import Connection
 from .features import NAMES, describe

@@ -5,11 +5,12 @@ is only how such calls look on the network.
 """
 
 import asyncio
+import os
 import random
 import sys
 import time
 
-from people import FAILURES, own_addresses
+from people import FAILURES, go_far_away, own_addresses
 
 BOSS, PORTS, MINUTES = "10.30.0.250", (80, 443, 4444, 8000, 8080, 9001), 25
 
@@ -69,6 +70,8 @@ async def main():
     if sys.argv[1:] == ["orders"]:
         servers = [await asyncio.start_server(give_orders, "0.0.0.0", port) for port in PORTS]
         await asyncio.gather(*(server.serve_forever() for server in servers))
+    if os.environ.get("FAR"):
+        go_far_away()
     until = time.time() + 60 * MINUTES
     await asyncio.gather(*(bot(address, until) for address in own_addresses(211, 20)))
 

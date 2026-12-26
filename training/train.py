@@ -1,4 +1,4 @@
-"""Trains the model of the detector on both networks, and saves it to model/.
+"""Trains the model of the detector on all three networks, and saves it to model/.
 
 python -m training.train
 """
@@ -21,7 +21,8 @@ from detector.drift import shares
 from detector.features import NAMES
 
 from .dataset import FAMILIES
-from .days import DAYS, load, training_data
+from .days import DAYS, group, load, training_data
+from .exam import mark, watch
 from .models import TRAINED, Forest
 
 MODEL = pathlib.Path(__file__).parent.parent / "model"
@@ -48,23 +49,37 @@ def save(forest, to):
 
 
 def test(folder, ask):
-    """How many connections of the part for the test are recognised: {attack: [how many, found, right family]}"""
-    results, false, harmless = {}, 0, 0
+    """What the model makes of the part of each day that it hasn't learned from.
+
+    For each attack: how many connections it had, how many of them were found, how many were taken
+    for the right kind, and whether there was an alert.
+    """
+    result = {"harmless": 0, "false": 0, "false alerts": 0, "strangers": [0, 0], "attacks": {}}
     for network in DAYS:
         for name in DAYS[network]:
             day = load(folder, network, name)
-            sure = ask(day["numbers"][day["test"]])
-            suspicious, family, attack = (
-                1 - sure[:, 0] > THRESHOLD,
-                day["family"][day["test"]],
-                day["attack"][day["test"]],
-            )
-            harmless, false = harmless + int((family == 0).sum()), false + int(suspicious[family == 0].sum())
-            for one in np.unique(attack[family > 0]):
-                rows = (attack == one) & (family > 0)
-                right = suspicious[rows] & (sure[rows, 1:].argmax(1) + 1 == family[rows])
-                results[f"{network} {name}: {one}"] = [int(rows.sum()), int(suspicious[rows].sum()), int(right.sum())]
-    return {"attacks": results, "harmless": harmless, "false": false}
+            kept = day.pop("test")
+            day = {key: column[kept] for key, column in day.items() if len(column) == len(kept)}
+            sure = ask(day["numbers"])
+            suspicious, right = 1 - sure[:, 0] > THRESHOLD, sure[:, 1:].argmax(1) + 1 == day["family"]
+            noticed, false = mark(day, watch(day, sure, THRESHOLD))
+            alerts = {attack for attack, after in noticed.items() if after is not None}
+            result["strangers"][0] += sum(attack.startswith("stranger ") for attack in alerts)
+            result["strangers"][1] += sum(attack.startswith("stranger ") for attack in noticed)
+            alerts |= set(group(np.array(sorted(alerts), "U40")).tolist())
+            result["harmless"] += int((day["family"] == 0).sum())
+            result["false"] += int(suspicious[day["family"] == 0].sum())
+            result["false alerts"] += len(false)
+            attacks = group(day["attack"])
+            for attack in np.unique(attacks[day["family"] > 0]).tolist():
+                rows = (attacks == attack) & (day["family"] > 0)
+                result["attacks"][f"{network} {name}: {attack}"] = [
+                    int(rows.sum()),
+                    int(suspicious[rows].sum()),
+                    int((suspicious & right)[rows].sum()),
+                    attack in alerts,
+                ]
+    return result
 
 
 def main():
@@ -91,11 +106,7 @@ def main():
             "skl2onnx": skl2onnx.__version__,
             "onnx": onnx.__version__,
         },
-        "on": {
-            f"{network}, {FAMILIES[family]}": int((data["family"] == family).sum())
-            for network in ["2017 and 2018"]
-            for family in range(6)
-        },
+        "on": {FAMILIES[family]: int((data["family"] == family).sum()) for family in range(len(TRAINED))},
         "sha256": hashlib.sha256((MODEL / "detector.onnx").read_bytes()).hexdigest(),
         "families": TRAINED,
         "threshold": THRESHOLD,
@@ -113,9 +124,11 @@ def main():
         "test": results,
     }
     (MODEL / "card.json").write_text(json.dumps(card, indent=1), encoding="utf-8")
-    print(f"false alarms: {results['false']} of {results['harmless']:,} harmless connections")
-    for attack, (many, found, right) in results["attacks"].items():
-        print(f"{attack:62s} {many:7,}  found {found / many:7.1%}  right kind {right / many:7.1%}")
+    print(f"{results['false']} of {results['harmless']:,} harmless connections look suspicious", end=", ")
+    print(f"{results['false alerts']} false alerts, {results['strangers']} strangers noticed")
+    for attack, (many, found, right, alert) in results["attacks"].items():
+        share = f"found {found / many:7.1%}  right kind {right / many:7.1%}"
+        print(f"{attack:62s} {many:7,}  {share}  {'alert' if alert else 'NO ALERT'}")
 
 
 if __name__ == "__main__":

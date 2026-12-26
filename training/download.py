@@ -3,6 +3,9 @@
 - CICIDS2017: five days in one office network, 52 GB. https://www.unb.ca/cic/datasets/ids-2017.html
 - CSE-CIC-IDS2018: nine days in another one, with a recording from every computer. From each
   day, this takes the attacked computer and some others. https://www.unb.ca/cic/datasets/ids-2018.html
+- Prague: harmless traffic only, recorded by the Stratosphere lab of the Czech Technical University.
+  People visit hundreds of popular websites, one shares files, one chats for 22 hours.
+  https://www.stratosphereips.org/datasets-normal
 """
 
 import io
@@ -17,6 +20,26 @@ from detector.packets import read
 
 URL_2017 = "https://huggingface.co/datasets/bencorn/CICIDS2017/resolve/main/pcaps/"
 URL_2018 = "https://cse-cic-ids2018.s3.ca-central-1.amazonaws.com/Original Network Traffic and Log data/"
+URL_PRAGUE = "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-"
+FILES_PRAGUE = {
+    "7": "2013-12-17_capture1.pcap",
+    "14": "2017-07-23_capture-winFull.pcap",
+    "18": "2017-09-05_capture-win4.pcap",
+    "20": "2017-04-30_win-normal.pcap",
+    "21": "2017-05-02_kali-normal.pcap",
+    "22": "2017-05-02_kali-normal.pcap",
+    "23": "2017-04-18_win-normal.pcap",
+    "24": "2017-04-19_win-normal.pcap",
+    "25": "2017-04-25_win-normal.pcap",
+    "26": "2017-04-28_normal.pcap",
+    "27": "2017_04_30-normal.pcap",
+    "28": "2017-05-01_normal.pcap",
+    "29": "2017-05-01_normal.pcap",
+    "30": "2017-05-01_normal.pcap",
+    "31": "2017-05-01_normal.pcap",
+    "32": "2017-05-02_normal.pcap",
+    "33": "capture-new-Windows-7-Full.pcap",
+}
 DAYS_2017 = {
     day: f"{day}-{'w' if day == 'Wednesday' else 'W'}orkingHours.pcap"
     for day in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
@@ -68,6 +91,10 @@ class Remote(io.RawIOBase):
 def packets_2017(day):
     """Every packet of one day, as the switch saw it."""
     yield from read(io.BufferedReader(Remote(URL_2017 + DAYS_2017[day]), 4 << 20))
+
+
+def packets_prague(number):
+    yield from read(io.BufferedReader(Remote(f"{URL_PRAGUE}{number}/{FILES_PRAGUE[number]}"), 4 << 20))
 
 
 def archive_2018(day):
