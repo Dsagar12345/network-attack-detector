@@ -4,6 +4,7 @@ One suspicious connection proves nothing, and a port scan has thousands of them.
 needs a few that belong together, and everything that follows is added to the same alert.
 """
 
+import socket
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
@@ -11,6 +12,7 @@ from typing import Any, ClassVar
 ENOUGH = 3  # so many suspicious connections ...
 WITHIN = 600  # ... in so many seconds make an alert
 QUIET = 600  # after so many quiet seconds, the same thing is a new alert
+CROWD = 10  # so many attackers get an alert of their own for the same target, and all others share one
 
 
 @dataclass(frozen=True)
@@ -181,6 +183,10 @@ class Alert:
         return f"{source} called {service} of {target} {self.count:,} times in {took}."
 
 
+def address(raw: bytes) -> str:
+    return socket.inet_ntop(socket.AF_INET if len(raw) == 4 else socket.AF_INET6, raw)
+
+
 def duration(seconds: float) -> str:
     if seconds < 1:
         return "less than a second"
@@ -196,6 +202,9 @@ class Alerts:
         self.enough, self.within, self.quiet = enough, within, quiet
         self.waiting: defaultdict[tuple, deque[tuple]] = defaultdict(deque)
         self.active: dict[tuple, Alert] = {}
+        self.attackers: defaultdict[tuple, dict[str, float]] = defaultdict(
+            dict
+        )  # what is attacked -> by whom, and when
 
     def add(
         self,
@@ -235,8 +244,21 @@ class Alerts:
         return alert
 
     def know(self, time: float, kind: str, source: str, target: str, port: int, item: Any, more: bool = True) -> Alert:
-        """The same for what a rule has found. The rules know what they are looking for, so once is enough."""
+        """The same for what a rule has found. The rules know what they are looking for, so once is enough.
+
+        Whole networks of infected computers look for the same weakness, and somebody could also make up
+        thousands of attackers to hide the real one. So the first ones get their own alerts, and the others one.
+        """
         key: tuple = (kind, source) if kind in ("malware", "listed") else (kind, source, target)
+        if len(key) > 2 and (key not in self.active or time - self.active[key].last > self.quiet):
+            attackers = self.attackers[kind, target]
+            if len(attackers) >= CROWD and source not in attackers:
+                for old in [one for one, last in attackers.items() if last < time - self.quiet]:
+                    del attackers[old]
+            if len(attackers) >= CROWD and source not in attackers:
+                key = kind, "", target
+            else:
+                attackers[source] = time
         alert = self.active.get(key)
         if not alert or time - alert.last > self.quiet:
             alert, more = Alert(kind, time, time), True
@@ -261,3 +283,5 @@ class Alerts:
             del self.waiting[key]
         for key in [key for key, alert in self.active.items() if alert.last < now - self.quiet]:
             del self.active[key]
+        for key in [key for key, some in self.attackers.items() if max(some.values()) < now - self.quiet]:
+            del self.attackers[key]

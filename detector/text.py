@@ -20,6 +20,7 @@ MOST = 128 * 1024  # so many bytes of one message are read
 ENOUGH = 8 * 1024  # if a longer text grows, it is only searched again when there is enough new in it
 WAITING = 60  # so many packets may wait for one that is missing
 OPEN = 1000  # so many requests may wait for their answers
+TWINS = 100  # so many bytes may come in two versions
 DATAGRAMS = 20  # so many UDP packets of one connection are read, unless it is DNS
 SINGLE = 128 * 1024  # up to here, the packets of a TCP connection are also searched one by one
 UNPACKED = 256 * 1024  # a small packed page can hide gigabytes
@@ -124,7 +125,7 @@ class Side:
 
     __slots__ = (
         "begin", "data", "ends", "language", "late", "next", "read", "scanned", "single", "skip", "start", "total",
-        "twisted", "waiting",
+        "twins", "waiting",
     )  # fmt: skip
 
     def __init__(self) -> None:
@@ -139,7 +140,7 @@ class Side:
         self.language = ""  # what it was taken for at that time
         self.skip = 0  # so many of the next bytes don't matter
         self.start: Start | None = None
-        self.twisted = False  # it has sent two versions of the same bytes
+        self.twins = list[tuple[int, bytes]]()  # bytes of which it has sent another version, and where they are
 
     def add(self, number: int, text: bytes, other: int = 0) -> bool:
         """Takes the text of one packet. "number" is TCP's sequence number, and "other" is how much the
@@ -180,12 +181,20 @@ class Side:
         return text
 
     def _compare(self, again: bytes, ago: int) -> None:
-        """The same bytes twice are normal, but not two versions of them. Then the detector may have read
-        something else than the server. A single byte doesn't count, because some computers send any byte to ask
-        whether the other one is still there."""
+        """The same bytes twice are normal, but not two versions of them. Then the server may have read something
+        else than the detector, so both versions are kept. A single byte doesn't count, because some computers
+        send any byte to ask whether the other one is still there."""
         begin = len(self.data) - ago
-        if len(again) > 1 and begin >= 0 and self.begin + len(self.data) == self.total:
-            self.twisted |= self.data[begin : begin + len(again)] != again
+        if len(again) > 1 and begin >= 0 and self.begin + len(self.data) == self.total and len(self.twins) < TWINS:
+            if self.data[begin : begin + len(again)] != again:
+                self.twins.append((begin, again))
+
+    def twin(self, begin: int, end: int) -> bytearray | None:
+        """The other version of this part, if there is one."""
+        other, some = self.data[begin:end], [(at, text) for at, text in self.twins if begin <= at < end]
+        for at, text in some:
+            other[at - begin : at - begin + len(text)] = text
+        return other if some else None
 
     def _take(self, text: bytes, other: int) -> None:
         self.next = ((self.next or 0) + len(text)) & 0xFFFFFFFF
@@ -202,6 +211,7 @@ class Side:
         self.begin += self.read
         self.ends = [(end - self.read, other) for end, other in self.ends if end > self.read]
         del self.data[: self.read]
+        self.twins = [(at - self.read, text) for at, text in self.twins if at >= self.read]
         if self.start:
             self.start.move(self.read)
         self.single = max(self.single - self.read, 0)
@@ -301,6 +311,8 @@ class Text:
             text, old = bytes(side.data[:until]), side.scanned if side.language == self.protocol else 0
             side.scanned, side.language = until, self.protocol
             yield Message(self.protocol, back, {"payload": [text]}, said=said, first=first, old=old)
+            if twin := side.twin(0, until):
+                yield Message(self.protocol, back, {"payload": [bytes(twin)]}, said=said, first=first)
 
     def _about(self, message: Message, side: Side) -> Message:
         message.raw, message.said = side.data, (self.client.total, self.server.total)
@@ -320,12 +332,17 @@ class Text:
                 side.read = after
                 side.lost(request_at)
                 continue
+            twin = side.twin(side.read, after)
             side.read, side.skip, side.start = after, missing, None
             message.exchange = Exchange(message.about)
             if len(self.asked) < OPEN:
                 self.asked[self.requests] = message.parts["http.method"][0], message.exchange
             self.requests += 1
             yield self._about(message, side)
+            if twin and (other := web_request(twin, 0, True)[0]):
+                other.raw, other.said, other.exchange = twin, message.said, message.exchange
+                message.exchange.request = f"{message.about}. Or for the server: {other.about}"
+                yield other
 
     def _answers(self, finished: bool) -> Iterator[Message]:
         side = self.server

@@ -89,14 +89,17 @@ INSERT INTO alerts (
 )
 """
 
-# What a person said about the same thing the last time.
+# What a person said about the same thing the last time. If it was less urgent then, that doesn't count: a test of
+# the company may be harmless, but not if one of its attacks has suddenly worked.
 LAST_VERDICT = """
-SELECT verdict, note FROM alerts WHERE verdict IS NOT NULL AND thing = :thing ORDER BY id DESC LIMIT 1
+SELECT verdict, note FROM alerts
+WHERE verdict IS NOT NULL AND thing = :thing AND urgent >= :urgent ORDER BY id DESC LIMIT 1
 """
 
 SAME_ALERT = """
 UPDATE alerts
-SET sent = CASE WHEN :urgent > urgent THEN NULL ELSE sent END,  -- if it got worse, Splunk has to know
+SET sent = CASE WHEN :urgent > urgent THEN NULL ELSE sent END,  -- if it got worse, Splunk has to know,
+    verdict = CASE WHEN :urgent > urgent THEN NULL ELSE verdict END,  -- and a person has to look again
     thing = :thing, source = :source, target = :target, port = :port, last_seen = :last_seen, urgent = :urgent,
     connections = :connections, score = :score, detail = :detail, reasons = :reasons
 WHERE id = :id

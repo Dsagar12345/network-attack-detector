@@ -183,6 +183,52 @@ def community(title, more, classtype, severity="Major", confidence="High"):
 
 CHECKIN = community("ET MALWARE AsyncRAT Checkin", 'content:"hello bot";', "command-and-control")
 SOMETHING = community("ET INFO Something", 'content:"x";', "trojan-activity")
+
+
+def test_harmless_only_counts_as_long_as_nothing_worked(watch):
+    """The company's own test was harmless as long as the server refused it. Now one of its attacks works."""
+    store, _ = watch(speak([(False, APACHE), (True, NOT_FOUND)]))
+    store.decide(1, "harmless", "our own test")
+    store, _ = watch(speak([(False, APACHE), (True, page(PASSWORDS))], 9000))
+    assert [(alert["urgent"], alert["verdict"]) for alert in store.alerts()] == [(3, None), (1, "harmless")]
+
+
+def test_somebody_judged_it_before_it_got_worse(model, rules, tmp_path):
+    store = Store(tmp_path / "worse.db")
+    sensor = Sensor(Detector(model, rules), store, "test", lambda text: None)
+    sensor.recording(pcap(speak([(False, APACHE), (True, NOT_FOUND)], 1000)))
+    store.decide(1, "harmless", "our own test")
+    sensor.recording(pcap(speak([(False, APACHE), (True, page(PASSWORDS))], 1010, source_port=3)))
+    ((alert,), note) = store.alerts(), "our own test"
+    assert (alert["urgent"], alert["verdict"], alert["note"]) == (3, None, note)
+
+
+def test_a_crowd_of_attackers(watch):
+    """Thirty infected computers try the same thing, and it works for one of the last."""
+    packets = []
+    for i in range(30):
+        words = [(False, APACHE), (True, page(PASSWORDS) if i == 27 else NOT_FOUND)]
+        packets += speak(words, 1000 + i, source=f"203.0.113.{i}")
+    store, _ = watch(packets)
+    alerts = store.alerts()
+    assert len(alerts) == 11
+    (crowd,) = [alert for alert in alerts if alert["urgent"] == 3]
+    assert crowd["detail"].startswith("20 addresses attacked port 80 (web) of 10.0.0.80 20 times")
+    assert crowd["detail"].endswith("CVE-2021-41773 worked for 203.0.113.27.")
+
+
+def test_hints_dont_fill_the_disk(model, tmp_path, monkeypatch):
+    monkeypatch.setattr("detector.watch.HINTS", 50)
+    made = Rules()
+    made.add([SOMETHING])
+    made.prepare()
+    packets = [p for i in range(200) for p in speak([(False, b"x")], 1000 + i, source=f"10.1.0.{i}")]
+    store = Store(tmp_path / "test.db")
+    Sensor(Detector(model, made), store, "test", lambda text: None).recording(pcap(packets))
+    with store.open() as database:
+        assert database.execute("SELECT count(*) FROM findings").fetchone()[0] == 50
+
+
 # The page
 
 

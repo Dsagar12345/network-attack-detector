@@ -18,7 +18,7 @@ from detector.watch import RULES
 
 APACHE = b"GET /cgi-bin/.%2e/.%2e/.%2e/etc/passwd HTTP/1.1\r\nHost: server\r\n\r\n"
 HARMLESS = b"GET /cgi-bin/time?format=long&zone=kolkata HTTP/1.1\r\nHost: server\r\n\r\n"[: len(APACHE)]
-TWISTED = "Somebody sends two versions of the same words, so that the detector reads something else than the server"
+TWINS = "There are two versions of the same words"
 
 
 @pytest.fixture(scope="module")
@@ -86,7 +86,19 @@ def test_two_versions_of_the_same_words(rules):
     at = next(i for i, (_, data) in enumerate(packets) if HARMLESS in data)
     when, data = packets[at]
     packets.insert(at + 1, (when + 0.0002, data.replace(HARMLESS, APACHE)))
-    assert TWISTED in notice(rules, packets)[0]
+    found, _ = notice(rules, packets)
+    assert TWINS in found and attack(found), "the detector reads both"
+
+
+def test_two_versions_in_a_language_that_it_does_not_know(rules):
+    made = Rules()
+    made.add(['alert tcp any any -> any any (msg:"found"; content:"open the door now"; sid:1;)'])
+    made.prepare()
+    packets = speak([(False, b"xx please leave the door as it is"), (True, b"ok" * 40)], port=4444)
+    when, data = packets[3]
+    other = data.replace(b"xx please leave the door as it is", b"xx please open the door now......")
+    assert notice(made, packets)[0] == []
+    assert notice(made, [*packets[:4], (when + 0.0001, other), *packets[4:]])[0] == ["found"]
 
 
 def test_the_same_words_twice_are_normal(rules):

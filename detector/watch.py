@@ -14,7 +14,6 @@ import ctypes
 import gzip
 import json
 import pathlib
-import socket
 import sqlite3
 import sys
 import threading
@@ -27,7 +26,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import known
-from .alerts import BY_RULES, KINDS, Alert, Alerts
+from .alerts import BY_RULES, KINDS, QUIET, Alert, Alerts, address
 from .capture import Capture
 from .connections import BACK, FIN, RST, SYN, Connection, Meter
 from .features import FIRST_PACKETS, NAMES
@@ -39,6 +38,7 @@ from .store import Store
 
 RULES = pathlib.Path(__file__).parent.parent / "rules"
 PATIENCE = 3  # seconds. So long, an alert waits for what the server answers
+HINTS = 1000  # so many different hints are kept in ten minutes, or an attacker could fill the disk with them
 
 SECONDS, SENT, RECEIVED, REQUESTS = (
     NAMES.index(name) for name in ("seconds", "bytes from source", "bytes from target", "data packets from source")
@@ -58,6 +58,7 @@ class Detector:
         self.findings: list[Finding] = []
         self.hints: list[tuple] = []
         self.hinted: dict[tuple, float] = {}
+        self.tidied = 0.0
         self.latest: Connection | None = None  # the last one with a finding
         self.changed: dict[int, Alert] = {}
         self.minutes: dict[int, list[int]] = {}
@@ -67,7 +68,7 @@ class Detector:
     def start_over(self) -> None:
         """The next recording is from an earlier time, so nothing that happened until now belongs to it."""
         self.meter.start_over()
-        self.alerts, self.hinted = Alerts(), {}
+        self.alerts, self.hinted, self.tidied = Alerts(), {}, 0.0
         if self.listener:
             self.listener.rules.start_over()
 
@@ -87,7 +88,13 @@ class Detector:
             source, target = address(c.source), address(c.target)
             if not kind:
                 key = finding.rule.sid, source, target
-                if finding.time - self.hinted.get(key, 0) > 600:  # the same hint once in ten minutes is enough
+                if len(self.hinted) >= HINTS and now > self.tidied + 60:
+                    self.hinted = {key: when for key, when in self.hinted.items() if when > now - QUIET}
+                    self.tidied = now
+                before = self.hinted.get(key)
+                if before is None and len(self.hinted) >= HINTS:
+                    continue
+                if before is None or finding.time - before > QUIET:  # the same hint once in ten minutes is enough
                     self.hinted[key] = finding.time
                     self.hints.append(known.evidence(finding, source, target))
                 continue
@@ -106,8 +113,6 @@ class Detector:
                 alert.told = known.urgent(alert)
                 new.append(alert)
         self.findings = waiting
-        if len(self.hinted) > 100_000:
-            self.hinted = {key: when for key, when in self.hinted.items() if when > now - 600}
         return new
 
     def judge(self, connections: list[Connection]) -> list[Alert]:
@@ -187,10 +192,6 @@ class Detector:
         }
 
 
-def address(raw: bytes) -> str:
-    return socket.inet_ntop(socket.AF_INET if len(raw) == 4 else socket.AF_INET6, raw)
-
-
 def evidence(one: Connection, numbers: NDArray, score: float) -> tuple:
     """One connection, as the page shows it, with who sent its first packets, how big they were, and their flags."""
     packets = [
@@ -250,6 +251,8 @@ class Sensor:
                 "rules": len(listener.rules.all) if listener else 0,
                 "given_up": listener.rules.given_up + listener.failed if listener else 0,
                 "unheard": meter.unheard,
+                "forged": meter.forged,
+                "too_slow": listener.rules.too_slow if listener else 0,
             },
             hints,
         )

@@ -138,10 +138,13 @@ def test_strangers_stay_out(store, page):
         ).status_code
         == 403
     )
+    for origin, status in (("http://evil.example", 403), ("http://localhost:1", 403), ("http://localhost:8090", 303)):
+        answer = page.post(f"/alert/{fill(store).id}", data={"verdict": "attack"}, headers={"Origin": origin})
+        assert answer.status_code == status, "old browsers send only this"
     assert page.post(f"/alert/{alert.id}", data={"verdict": "whatever"}).status_code == 422
     assert page.post("/alert/999", data={"verdict": "attack"}).status_code == 404
     assert page.get("/", headers={"Host": "evil.example"}).status_code == 400
-    assert store.alerts()[0]["verdict"] is None
+    assert store.alert(alert.id)["verdict"] is None
 
 
 def test_nothing_inside_the_page_can_run(store, page):

@@ -18,7 +18,7 @@ from .rules import Rules
 
 ADDRESS = "https://rules.emergingthreats.net/open/suricata-7.0.3/emerging.rules.tar.gz"
 ENOUGH = 20_000  # there have been more than 50,000 for a long time, so fewer would mean that something is broken
-MOST = 200_000_000  # bytes
+MOST = 300_000_000  # bytes, unpacked
 
 
 def download(address: str = ADDRESS) -> bytes:
@@ -28,10 +28,13 @@ def download(address: str = ADDRESS) -> bytes:
 
 def unpack(archive: bytes) -> str:
     """All rules in one text. Nothing from the archive is written to the disk, whatever its files are called."""
-    texts = []
+    texts, size = [], 0
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as files:
         for one in files:
-            if one.isfile() and one.name.endswith(".rules") and one.size < MOST and (file := files.extractfile(one)):
+            size += one.size
+            if size > MOST:
+                raise ValueError("The download is much bigger than usual, so the old ones stay.")
+            if one.isfile() and one.name.endswith(".rules") and (file := files.extractfile(one)):
                 texts.append(file.read().decode("utf-8", "replace"))
     return "\n".join(line for text in texts for line in text.splitlines() if line.startswith("alert "))
 

@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from .alerts import KINDS, SERVICES, Alert, duration
+from .alerts import KINDS, SERVICES, Alert, address, duration
 from .language import Rule
 from .listener import Finding
 
@@ -120,7 +120,8 @@ def success(alert: Alert, port: int) -> str:
     same = [one for one in alert.items if one.exchange is worked.exchange and one.connection is worked.connection]
     found = list(dict.fromkeys(name for one in same for name in cves(one.rule)))
     where = "" if worked.connection.port == port else f" on port {worked.connection.port}"
-    return f"{some(found) if found else 'One of them'} worked{where}."
+    whom = f" for {address(worked.connection.source)}" if len(alert.sources) > 1 else ""
+    return f"{some(found) if found else 'One of them'} worked{where}{whom}."
 
 
 def detail(alert: Alert) -> str:
@@ -138,7 +139,8 @@ def detail(alert: Alert) -> str:
         else:
             end = f"It is not clear whether {'it' if once else 'one of them'} worked."
         times = "" if once else f" {len(requests)} times in {took}"
-        return f"{source} attacked {service} of {target}{times}: {what}. {end}"
+        who = source if len(alert.sources) == 1 else f"{len(alert.sources):,} addresses"
+        return f"{who} attacked {service} of {target}{times}: {what}. {end}"
     whom = f"{target}, {service}" if len(alert.targets) == 1 else f"{len(alert.targets):,} addresses, such as {target}"
     times = "" if alert.count == 1 else f", {alert.count:,} times in {took}"
     if alert.kind == "malware":
@@ -154,7 +156,7 @@ def thing(alert: Alert) -> str:
     """What a person has to judge only once."""
     source, target, port = alert.usual()
     if alert.kind == "exploit":
-        return f"exploit by {source} at {target} port {port}"
+        return f"exploit by {source if len(alert.sources) == 1 else 'many'} at {target} port {port}"
     return f"{alert.kind} rule {alert.items[0].rule.sid} " + (
         f"at {target}" if len(alert.targets) == 1 else f"on {source}"
     )

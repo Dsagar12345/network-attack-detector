@@ -150,6 +150,8 @@ def metrics(store: Store) -> str:
             "Messages that took the rules too long, or made no sense at all",
         ),
         ("connections_unheard_total", "counter", sensor.get("unheard", 0), "Connections that were too much to read"),
+        ("packets_forged_total", "counter", sensor.get("forged", 0), "Packets that didn't belong to their connection"),
+        ("rules_paused_total", "counter", sensor.get("too_slow", 0), "Rules that were too slow, so they got a break"),
     ]
     lines = []
     for name, kind, value, about in values:
@@ -190,8 +192,10 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
         verdict: str = Form(pattern="^(attack|harmless)$"),
         note: str = Form("", max_length=2000),
         sec_fetch_site: str = Header("same-origin"),
+        origin: str = Header(""),
+        host: str = Header(""),
     ) -> Response:
-        if sec_fetch_site != "same-origin":
+        if sec_fetch_site != "same-origin" or (origin and origin.partition("://")[2] != host):
             raise HTTPException(403, "Only this page can save a decision.")
         if not store.decide(number, verdict, note.strip()):
             raise HTTPException(404, "There is no alert with this number.")

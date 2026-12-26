@@ -50,7 +50,7 @@ class Listener:
         if text is None:
             return
         about.bits, about.found, about.maybe = text.bits, text.found, text.maybe
-        if (text.client.twisted or text.server.twisted) and not text.told:
+        if (text.client.twins or text.server.twins) and not text.told:
             text.told = True
             for rule in self.rules.event("reassembly_overlap_different_data", about):
                 yield Finding(rule, connection, connection.last, False, "", None)

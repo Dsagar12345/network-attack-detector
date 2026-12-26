@@ -1,0 +1,6 @@
+# The example attacks on known weaknesses contain the factory passwords of some products. Everybody knows them.
+[extend]
+useDefault = true
+
+[[allowlists]]
+paths = ['''tests/recordings/known-attacks\.json''', '''rules/by-hand\.txt''']

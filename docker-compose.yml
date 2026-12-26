@@ -1,5 +1,6 @@
 # The lab: a server, an attacker, an office and the detector. start-lab.cmd starts it.
-# Nothing here can be reached from another computer.
+# Nothing here can be reached from another computer, and the attacks can't leave the lab: its network
+# has no way out. The attacker also can't touch the detector's database.
 name: detector-lab
 
 services:
@@ -32,7 +33,7 @@ services:
     depends_on: [server]
     restart: unless-stopped
 
-  # The page with the alerts, at http://localhost:8090. It can't see the network's traffic.
+  # The page with the alerts, at http://localhost:8090. It isn't in the lab's network, and can't see its traffic.
   page:
     image: network-attack-detector
     pull_policy: never
@@ -46,7 +47,7 @@ services:
       - 127.0.0.1:8090:8090
     volumes:
       - detector-data:/data
-    networks: [lab]
+    networks: [page]
     depends_on: [sensor]
     healthcheck:                    # /health also says whether the sensor is alive
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
@@ -76,7 +77,7 @@ services:
     init: true
     volumes:
       - ./lab/kali:/lab:ro
-      - detector-data:/results
+      - attacks:/results
     networks:
       lab:
         ipv4_address: 10.20.0.30
@@ -92,7 +93,8 @@ services:
     environment: *time
     volumes:
       - ./lab/office:/lab:ro
-      - detector-data:/results
+      - attacks:/results
+      - detector-data:/detector:ro
       - ./README.md:/README.md
     networks:
       lab:
@@ -100,10 +102,13 @@ services:
     depends_on: [kali]
 
 networks:
+  page:
   lab:
+    internal: true
     ipam:
       config:
         - subnet: 10.20.0.0/24
 
 volumes:
   detector-data:
+  attacks:

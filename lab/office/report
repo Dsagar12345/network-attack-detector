@@ -34,7 +34,7 @@ def last_runs():
 
 
 def ask(question):
-    database = sqlite3.connect("/results/detector.db", timeout=10)
+    database = sqlite3.connect("file:/detector/detector.db?mode=ro", timeout=10, uri=True)
     database.row_factory = sqlite3.Row
     try:
         return [dict(row) for row in database.execute(question)]

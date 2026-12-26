@@ -3,14 +3,16 @@
 import base64
 import http.server
 import json
+import ssl
 import threading
 import urllib.error
 import urllib.parse
+import urllib.request
 
 import pytest
 from test_page import fill, store  # noqa: F401
 
-from detector.splunk import WAIT, step
+from detector.splunk import WAIT, opener, step
 
 LATER = 1.8e9 + 5 + WAIT + 1
 
@@ -51,6 +53,16 @@ def test_every_alert_once(store, splunk):  # noqa: F811
         "the dashboard of the Active Directory lab needs all of these"
     )
     assert alert["rule"] == "Password guessing" and alert["src"] == "10.0.0.9"
+
+
+@pytest.mark.parametrize(
+    ("address", "checked"),
+    [("https://127.0.0.1:8089", False), ("https://splunk:8089", False), ("https://splunk.example.com:8089", True)],
+)
+def test_the_password_only_goes_to_the_real_splunk(address, checked):
+    """In the lab, Splunk has a certificate that nobody can check. Anywhere else, it has to be a good one."""
+    (secure,) = [one for one in opener(address).handlers if isinstance(one, urllib.request.HTTPSHandler)]
+    assert (secure._context.verify_mode == ssl.CERT_REQUIRED and secure._context.check_hostname) == checked
 
 
 def test_not_too_early(store, splunk):  # noqa: F811

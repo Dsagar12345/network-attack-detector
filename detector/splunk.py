@@ -23,11 +23,20 @@ from .store import Store
 
 WAIT = 10  # seconds after an alert was raised. By then, it can say more than "3 calls"
 
-# Splunk makes its own certificate, which nobody can check. In the lab, it never leaves this computer.
-context = ssl.create_default_context()
-context.check_hostname = False
-context.verify_mode = ssl.CERT_NONE
-opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context))
+
+def opener(address: str) -> urllib.request.OpenerDirector:
+    """Splunk makes its own certificate, which nobody can check. In the lab, it never leaves this computer.
+
+    But if Splunk is somewhere else, somebody on the way could read the password. Then the certificate has to be
+    good. SPLUNK_CERTIFICATE can be a file with the one that your company has made.
+    """
+    context, host = ssl.create_default_context(), urllib.parse.urlparse(address).hostname or ""
+    if "." not in host or host == "127.0.0.1" or host == "host.docker.internal":
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    elif own := os.environ.get("SPLUNK_CERTIFICATE"):
+        context.load_verify_locations(own)
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context))
 
 
 def message(alert: dict[str, Any]) -> dict[str, Any]:
@@ -53,7 +62,7 @@ def send(alert: dict[str, Any], address: str, password: str) -> None:
         json.dumps(message(alert)).encode(),
         {"Authorization": "Basic " + login},
     )
-    with opener.open(request, timeout=20):
+    with opener(address).open(request, timeout=20):
         pass
 
 

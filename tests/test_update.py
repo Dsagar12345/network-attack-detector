@@ -47,6 +47,12 @@ def test_names_that_lead_outside(tmp_path):
     assert [file.name for file in tmp_path.rglob("*") if file.is_file()] == ["community.rules"]
 
 
+def test_a_download_that_never_ends(tmp_path, monkeypatch):
+    monkeypatch.setattr("detector.update.MOST", 1000)
+    with pytest.raises(ValueError, match="much bigger than usual"):
+        update(archive({f"{i}.rules": "# nothing" * 20 for i in range(20)}), tmp_path)
+
+
 def test_a_broken_download(tmp_path):
     with pytest.raises(tarfile.TarError):
         update(b"<html>We are down</html>", tmp_path)
