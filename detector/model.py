@@ -16,6 +16,8 @@ from .connections import Connection
 from .features import NAMES, describe
 
 FOLDER = pathlib.Path(__file__).parent.parent / "model"
+OBVIOUS = "is TCP", "is UDP", "beginning seen"  # true, but they explain nothing to a person
+UNSURE = 0.3  # Harmless connections usually get a score near 0. From here on, the model isn't sure any more.
 
 
 class Model:
@@ -30,9 +32,6 @@ class Model:
         )
         self.families: list[str] = self.card["families"]
         self.threshold: float = self.card["threshold"]
-        self.usual = np.array(
-            [self.card["usual"][name] for name in NAMES], np.float32
-        )  # for each number: the 5%, 50% and 95% of harmless traffic
 
     def ask(self, numbers: NDArray[np.float32]) -> NDArray[np.float32]:
         """How sure the model is of each family, for each row of numbers."""
@@ -48,24 +47,29 @@ class Model:
         sure = self.ask(numbers)
         return numbers, 1 - sure[:, 0], [self.families[1 + kind] for kind in sure[:, 1:].argmax(1)] if len(sure) else []
 
-    def reasons(self, numbers: NDArray[np.float32], most: int = 3) -> list[dict[str, Any]]:
+    def reasons(self, numbers: NDArray[np.float32], port: int | None = None, most: int = 4) -> dict[str, Any]:
         """Which numbers made this connection suspicious?
 
-        Puts the usual value in place of each number, one at a time, and sees how much less
-        suspicious the connection looks then.
+        Puts the usual value in place of each number, one at a time, and sees how much less suspicious
+        the connection looks then. What is usual depends on the service, so if the model knows enough
+        harmless connections to this port, it compares with those.
         """
+        service = str(port) if str(port) in self.card["usual"] else "all"
+        usual = np.array([self.card["usual"][service][name] for name in NAMES], np.float32)
         changed = np.repeat(numbers[None], len(NAMES) + 1, 0)
-        changed[np.arange(len(NAMES)), np.arange(len(NAMES))] = self.usual[:, 1]
+        changed[np.arange(len(NAMES)), np.arange(len(NAMES))] = usual[:, 0]
         score = 1 - self.ask(changed)[:, 0]
         less = score[-1] - score[:-1]
-        return [
+        less[[NAMES.index(name) for name in OBVIOUS]] = 0
+        found = [
             {
                 "name": NAMES[i],
                 "value": float(numbers[i]),
-                "usual": float(self.usual[i, 1]),
-                "rarely above": float(self.usual[i, 2]),
+                "usual": float(usual[i, 0]),
+                "rarely above": float(usual[i, 1]),
                 "less": float(less[i]),
             }
             for i in np.argsort(-less)[:most]
             if less[i] > 0.005
         ]
+        return {"port": int(service) if service != "all" else None, "numbers": found}

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
 ENOUGH = 3  # so many suspicious connections ...
-WITHIN = 300  # ... in so many seconds make an alert
+WITHIN = 600  # ... in so many seconds make an alert
 QUIET = 600  # after so many quiet seconds, the same thing is a new alert
 
 
@@ -84,7 +84,8 @@ class Alert:
     sources: Counter[str] = field(default_factory=Counter)
     targets: Counter[str] = field(default_factory=Counter)
     ports: Counter[int] = field(default_factory=Counter)
-    silent: int = 0
+    silent: int = 0  # so many of them got no data back
+    sent: int = 0  # packets with data, which is about the number of requests
     raised: float | None = None  # these four are for the database
     id: int | None = None
     saved: int = 0
@@ -92,10 +93,11 @@ class Alert:
 
     KEEP: ClassVar[int] = 200
 
-    def add(self, time: float, source: str, target: str, port: int, silent: bool, item: Any) -> None:
+    def add(self, time: float, source: str, target: str, port: int, item: Any, silent: bool, sent: int) -> None:
         self.last = max(self.last, time)
         self.count += 1
         self.silent += silent
+        self.sent += sent
         tables: tuple[tuple[Counter, Any], ...] = (self.sources, source), (self.targets, target), (self.ports, port)
         for table, value in tables:
             if value in table or len(table) < 70_000:  # a flood can come from millions of made-up addresses
@@ -111,8 +113,7 @@ class Alert:
             self.ports.most_common(1)[0][0],
         )
         service = f"port {port}" + (f" ({SERVICES[port]})" if port in SERVICES else "")
-        seconds = self.last - self.first
-        took = f"{seconds:.0f} s" if seconds < 120 else f"{seconds / 60:.0f} min"
+        took = duration(self.last - self.first)
         if self.kind == "scan":
             what = service if len(self.ports) == 1 else f"{len(self.ports):,} ports"
             what += f" of {target}" if len(self.targets) == 1 else f" on {len(self.targets):,} computers"
@@ -120,10 +121,21 @@ class Alert:
         if self.kind == "dos":
             who = source if len(self.sources) == 1 else f"{len(self.sources):,} addresses"
             calls = f"{who} called {service} of {target} {self.count:,} times in {took}."
-            return f"{calls} {self.silent:,} of these calls got no data back."
+            return calls + (f" {self.silent:,} of these calls got no data back." if self.silent else "")
         if self.kind == "control":
             return f"{source} keeps calling {target}, {service}: {self.count:,} times in {took}."
+        if self.kind == "web" and self.sent > self.count:
+            asked = f"{source} sent about {self.sent:,} requests to {service} of {target} in {took}"
+            return f"{asked}, over {self.count:,} connections."
         return f"{source} called {service} of {target} {self.count:,} times in {took}."
+
+
+def duration(seconds: float) -> str:
+    if seconds < 1:
+        return "less than a second"
+    if seconds < 120:
+        return f"{seconds:.0f} s"
+    return f"{seconds / 60:.0f} min" if seconds < 7200 else f"{seconds / 3600:.0f} h"
 
 
 class Alerts:
@@ -131,18 +143,28 @@ class Alerts:
 
     def __init__(self, enough: int = ENOUGH, within: float = WITHIN, quiet: float = QUIET) -> None:
         self.enough, self.within, self.quiet = enough, within, quiet
-        self.waiting: defaultdict[tuple[str, str], deque[tuple]] = defaultdict(deque)
-        self.active: dict[tuple[str, str], Alert] = {}
+        self.waiting: defaultdict[tuple, deque[tuple]] = defaultdict(deque)
+        self.active: dict[tuple, Alert] = {}
 
-    def add(self, time: float, kind: str, source: str, target: str, port: int, silent: bool, item: Any) -> Alert | None:
+    def add(
+        self,
+        time: float,
+        kind: str,
+        source: str,
+        target: str,
+        port: int,
+        item: Any,
+        silent: bool = False,
+        sent: int = 0,
+    ) -> Alert | None:
         """The alert that this connection belongs to, or None as long as there are too few."""
-        key = kind, target if kind == "dos" else source  # a flood can come from many addresses at once
+        key = self.belongs_to(kind, source, target, port)
         alert = self.active.get(key)
         if alert and time - alert.last <= self.quiet:
-            alert.add(time, source, target, port, silent, item)
+            alert.add(time, source, target, port, item, silent, sent)
             return alert
         waiting = self.waiting[key]
-        waiting.append((time, source, target, port, silent, item))
+        waiting.append((time, source, target, port, item, silent, sent))
         while waiting[0][0] < time - self.within:
             waiting.popleft()
         if len(waiting) < self.enough:
@@ -152,6 +174,17 @@ class Alerts:
             alert.add(*one)
         del self.waiting[key]
         return alert
+
+    @staticmethod
+    def belongs_to(kind: str, source: str, target: str, port: int) -> tuple:
+        """Suspicious connections with the same key are about the same thing."""
+        if kind == "scan":
+            return kind, source
+        if kind == "dos":
+            return kind, target  # a flood can come from many addresses at once
+        if kind == "guessing":
+            return kind, source, port  # the same passwords may be tried on many computers
+        return kind, source, target
 
     def forget(self, now: float) -> None:
         """Drops everything that is too old to matter, so that the memory doesn't fill up."""

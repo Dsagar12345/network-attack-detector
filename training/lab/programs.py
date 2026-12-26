@@ -1,20 +1,27 @@
 """Harmless programs. They are as regular as a bot, or as fast as a small attack, and that's why they are here."""
 
 import asyncio
+import os
 import random
 import time
 
 import aiohttp
-from people import FAILURES, SERVERS, get, own_addresses
+from people import FAILURES, SERVERS, get, go_far_away, own_addresses
 
 MINUTES = 25
 PASSWORD = "{0}-Tr4in!ng-2026".format
 
 
 def session(address, **options):
+    """Programs say less than a browser. The shortest question has 60 bytes, and one with a long key 800."""
+    headers = {"User-Agent": random.choice(["curl/8.17.0", "Go-http-client/1.1", "check", "python-requests/2.32.5"])}
+    if random.random() < 0.3:
+        headers["Authorization"] = f"Bearer {random.randbytes(random.randint(16, 350)).hex()}"
     return aiohttp.ClientSession(
         connector=aiohttp.TCPConnector(local_addr=(address, 0), ssl=False, **options),
         timeout=aiohttp.ClientTimeout(total=20),
+        headers=headers,
+        skip_auto_headers=random.choice([[], ["Accept"], ["Accept", "Accept-Encoding"]]),
     )
 
 
@@ -56,21 +63,23 @@ def ssh(address, user, server, command, password=None):
 
 async def monitoring(address, every):
     """Checks all services of both servers, again and again."""
-    async with session(address, force_close=True) as web:
-        while True:
-            for server in SERVERS:
-                await get(web, f"http://{server}/p/1.html")
-                await get(web, f"https://{server}/api/1")
-                for port in (22, 6379) if server.endswith(".10") else (21, 22, 53):
-                    await knock(address, server, port)
-            await asyncio.sleep(every)
+    while True:
+        async with session(address, force_close=True) as web:
+            for _ in range(200 // every):  # after some minutes, it is another program
+                for server in SERVERS:
+                    await get(web, f"http://{server}/p/1.html")
+                    await get(web, f"https://{server}/api/1")
+                    for port in (22, 6379) if server.endswith(".10") else (21, 22, 53):
+                        await knock(address, server, port)
+                await asyncio.sleep(every)
 
 
 async def health_check(address, every):
-    async with session(address, force_close=True) as web:
-        while True:
-            await get(web, f"http://{SERVERS[0]}:8080/api/2")
-            await asyncio.sleep(every)
+    while True:
+        async with session(address, force_close=True) as web:
+            for _ in range(300 // every):
+                await get(web, f"http://{SERVERS[0]}:8080/api/2")
+                await asyncio.sleep(every)
 
 
 async def search_engine(address):
@@ -183,7 +192,32 @@ async def backup(address):
         await asyncio.sleep(random.uniform(40, 120))
 
 
+async def video_call(address, port):
+    """Sound and pictures in both directions, over UDP."""
+    while True:
+        bits, size = random.choice([("64K", 160), ("300K", 600), ("1M", 1100), ("3M", 1200)])
+        await run(
+            *("iperf3", "--client", SERVERS[1], "--port", str(port), "--bind", address, "--udp", "--bidir"),
+            *("--bitrate", bits, "--length", str(size), "--time", str(random.randint(15, 80))),
+        )
+        await asyncio.sleep(random.uniform(5, 60))
+
+
+async def colleague(address):
+    """Sends a file now and then, or fetches one, by hand."""
+    place = f"ftp://backup:{PASSWORD('backup')}@{SERVERS[1]}"
+    while True:
+        await run("sh", "-c", f"head -c {random.choice([2_000, 90_000, 4_000_000])} /dev/urandom > /tmp/report")
+        for number in random.sample(range(1, 100), random.randint(1, 3)):
+            await run("curl", "-s", "--interface", address, "-T", "/tmp/report", f"{place}/report-{number}")
+            await asyncio.sleep(random.uniform(2, 20))
+            await run("curl", "-s", "--interface", address, "-o", "/dev/null", f"{place}/many/{number}")
+        await asyncio.sleep(random.expovariate(1 / 60))
+
+
 async def main():
+    if os.environ.get("FAR"):
+        go_far_away()
     own = iter(own_addresses(61, 20))
     jobs = [
         monitoring(next(own), 10),
@@ -200,6 +234,9 @@ async def main():
         administrator(next(own)),
         automation(next(own)),
         backup(next(own)),
+        video_call(next(own), 5201),
+        video_call(next(own), 5202),
+        colleague(next(own)),
     ]
     await asyncio.wait([asyncio.ensure_future(job) for job in jobs], timeout=60 * MINUTES)
 

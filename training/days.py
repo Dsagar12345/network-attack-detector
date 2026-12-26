@@ -89,12 +89,19 @@ def _last(begin, which, share=0.3):
     return result
 
 
-def load(folder, network, name):
-    """One whole day."""
+def load(folder, network, name, exam=False):
+    """One whole day.
+
+    My own recordings are in there several times, as if there had been more sensors, and quieter
+    networks. For an exam, the sensor that saw everything is enough.
+    """
     with np.load(pathlib.Path(folder) / network / f"{name}.npz") as file:
         day = {key: file[key] for key in file.files}
     if network == "2018":
         find_strangers(day)
+    if network == "own" and exam:
+        everything = day["place"] == 0
+        day = {key: column[everything] for key, column in day.items() if len(column) == len(everything)}
     day["test"] = is_test(day, network)
     return day
 
@@ -117,7 +124,7 @@ def training_data(folder, networks, without=None, inputs=INPUTS):
                     keep[rows] = False
                     keep[chance.choice(rows, MOST, replace=False)] = True
             parts.append(
-                {key: day[key][keep] for key in (*inputs, "family", "attack")}
+                {key: day[key][keep] for key in (*inputs, "family", "attack", "port")}
                 | {"network": np.full(keep.sum(), network)}
             )
     data = {key: np.concatenate([part[key] for part in parts]) for key in parts[0]}

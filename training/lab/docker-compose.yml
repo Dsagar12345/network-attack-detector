@@ -1,5 +1,5 @@
 # A network that only exists to record training data. record.sh starts it, once with everybody
-# close together, and once with people, bots and attackers far away (FAR=yes).
+# close together, and once with everybody far away from the servers (FAR=yes).
 name: training-lab
 
 x-client: &client

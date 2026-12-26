@@ -1,0 +1,129 @@
+# Network attack detector
+
+[![Tests](https://github.com/Dsagar12345/network-attack-detector/actions/workflows/tests.yml/badge.svg)](https://github.com/Dsagar12345/network-attack-detector/actions/workflows/tests.yml)
+
+A sensor that watches a network and raises an alert when somebody attacks. It never looks inside the messages. A machine learning model decides from their size, timing and direction, so it works for encrypted connections too.
+
+One command starts it in Docker, together with a small network to try it on: a server, an office, and an attacker with five attacks.
+
+![The page with one alert for each of the five attacks](docs/alerts.png)
+
+It is the counterpart to my [Active Directory lab](https://github.com/Dsagar12345/ad-attack-detection-lab). That one finds attackers in Windows logs, with rules that I wrote. This one finds them on the network, with a model that learned from 400 million packets.
+
+## Results
+
+<!-- results -->
+<!-- end results -->
+
+"Alert after" counts from the start of the attack. The lab's attacks weren't in the training. The model learned from other tools or other settings, in other networks.
+
+This is one alert. Each small picture is one of the connections that the model found suspicious, with a bar for every packet. Password guessing looks like the same conversation, again and again:
+
+![The alert about password guessing, with the shape of each connection](docs/alert.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+    network["<b>Network</b><br/>every packet"] --> meter["<b>1. Meter</b><br/>packets into<br/>connections"]
+    meter --> numbers["<b>2. Numbers</b><br/>41 for each<br/>connection"]
+    numbers --> model["<b>3. Model</b><br/>200 decision<br/>trees vote"]
+    model --> alerts["<b>4. Alerts</b><br/>3 suspicious ones<br/>in 10 minutes"]
+    alerts --> page["<b>Page</b>"]
+    alerts --> splunk["<b>Splunk</b>"]
+```
+
+1. **The meter** puts the packets of each connection together, and notes for each one how big it was, when it came and who sent it. It is written in plain Python, and it still manages <!-- speed --> on one processor core.
+2. **41 numbers** describe a connection, for example how much the packet sizes vary. 11 of them are about what happened around it: how many computers did the same address call in the last minute? How regular are its calls? The model gets no address, no port and no time of day, because it would only learn those of the training data by heart.
+3. **A random forest** says which kind of attack this is, or that it is harmless. It is an old and simple kind of model, and [it beat the two neural networks](#which-model-is-the-best).
+4. **An alert** needs three suspicious connections within ten minutes. Everything that follows goes into the same alert, so an attack with 60,000 connections is one alert and not 60,000.
+
+The page shows for each alert what happened, which numbers made the model suspicious, and what to do first. [docs/attacks.md](docs/attacks.md) explains the five kinds of attack, and what the detector misses.
+
+## Which model is the best?
+
+Most projects like this one report 99%, and on data like their own, that is easy. A flood has thousands of connections that are almost the same, so if some of them are in the training and others in the test, the model already knows the answers.
+
+I asked something else: how good is a model in a network that it has never seen? Each model learned from two networks and then watched the third one: an office from 2017, a company in the cloud from 2018, and a network that I built and recorded. Then it watched people in Prague who do nothing wrong.
+
+<!-- models -->
+<!-- end models -->
+
+[docs/model.md](docs/model.md) has the details, and the numbers for each attack.
+
+## What I found
+
+<!-- found -->
+
+## Run it
+
+You need [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/), Git and about 5 GB of free disk space. In Command Prompt:
+
+```
+git clone https://github.com/Dsagar12345/network-attack-detector
+cd network-attack-detector
+start-lab.cmd
+```
+
+On Linux or a Mac, use `docker compose build` and `docker compose up -d` instead of `start-lab.cmd`.
+
+Then open http://localhost:8090 and run these one after the other:
+
+```
+docker compose exec office normal-day
+docker compose exec kali attack 1
+docker compose exec kali attack 2
+docker compose exec kali attack 3
+docker compose exec kali attack 4
+docker compose exec kali attack 5
+docker compose exec office report
+```
+
+`normal-day` is ordinary work, which must not raise an alert. `report` compares the attacks with the alerts and updates the table above.
+
+- `docker compose stop` stops the lab, and `start-lab.cmd` starts it again.
+- `docker compose down -v` deletes the lab and its alerts.
+
+### With the Active Directory lab
+
+If my [Active Directory lab](https://github.com/Dsagar12345/ad-attack-detection-lab) lies next to this folder and is on, `start-lab.cmd` also sends the alerts to its Splunk. They appear in its dashboard, in the same list as the alerts from the Windows logs. The search `index=alerts sensor=network` finds only these.
+
+### Watch your own network
+
+You need Python 3.11 or newer, and [Wireshark](https://www.wireshark.org/download.html) on Windows or `tcpdump` on Linux:
+
+```
+pip install -r requirements.txt
+python -m detector.watch "Wi-Fi"
+```
+
+In a second terminal, start the page with `python -m detector.page`.
+
+`python -m detector.watch recording.pcap` goes through a recording instead, for example one from Wireshark.
+
+Only watch networks that are yours, or where you have permission. Nobody's messages are read, but the page shows who talks to whom.
+
+### If something goes wrong
+
+- **The page says that the sensor is silent.** `docker compose logs sensor` says why.
+- **"address already in use" or "port is already allocated".** Something else uses port 8090. Change the first 8090 in [docker-compose.yml](docker-compose.yml) to another number.
+- **An attack raises no alert.** If the same attack was less than ten minutes ago, it was added to the old alert. The page shows it there.
+- **The page says that packets were lost.** The computer is too slow for this network, or busy with something else. The detector doesn't see everything then.
+- **There is an alert for something harmless.** Open the alert and choose "It was harmless". The page then counts it as a false alarm, so you see how many there are.
+
+## What is in the repo
+
+| File or folder | What it is |
+| --- | --- |
+| [detector](detector) | The sensor and the page: `connections.py` is the meter, `features.py` the 41 numbers, `alerts.py` the rule for alerts |
+| [model](model) | The trained model, and a card that says what it learned from |
+| [lab](lab), [docker-compose.yml](docker-compose.yml) | The network to try it on: the server, the office and the five attacks |
+| [training](training) | How the model was made: labels, models, comparison, and the network that I built to learn from |
+| [tests](tests) | Recordings of the lab, and what the detector should say about them |
+| [docs](docs) | [The five kinds of attack](docs/attacks.md), [the model](docs/model.md) and [how it was made](docs/how-it-was-made.md) |
+
+To run the tests: `pip install -r requirements-tests.txt` and `python -m pytest`. GitHub runs them after every change, and once a week it starts the whole lab and runs all five attacks.
+
+## Limits
+
+<!-- limits -->

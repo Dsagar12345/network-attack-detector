@@ -13,6 +13,7 @@ import gzip
 import json
 import pathlib
 import socket
+import sqlite3
 import sys
 import threading
 import time
@@ -25,20 +26,21 @@ from numpy.typing import NDArray
 from .alerts import KINDS, Alert, Alerts
 from .capture import Capture
 from .connections import BACK, FIN, RST, SYN, Connection, Meter
-from .drift import Drift
 from .features import FIRST_PACKETS, NAMES
-from .model import Model
-from .packets import read
+from .model import UNSURE, Model
+from .packets import NotARecording, read
 from .store import Store
 
-SECONDS, SENT, RECEIVED = (NAMES.index(name) for name in ("seconds", "bytes from source", "bytes from target"))
+SECONDS, SENT, RECEIVED, REQUESTS = (
+    NAMES.index(name) for name in ("seconds", "bytes from source", "bytes from target", "data packets from source")
+)
 
 
 class Detector:
     """Packets go into the meter, and alerts come out."""
 
     def __init__(self, model: Model) -> None:
-        self.model, self.meter, self.alerts, self.drift = model, Meter(), Alerts(), Drift(model.card)
+        self.model, self.meter, self.alerts = model, Meter(), Alerts()
         self.changed: dict[int, Alert] = {}
         self.minutes: dict[int, list[int]] = {}
         self.counted = 0, 0
@@ -55,8 +57,9 @@ class Detector:
                 address(one.source),
                 address(one.target),
                 one.port,
-                bool(numbers[i, RECEIVED] == 0),
                 (one, numbers[i], float(scores[i])),
+                silent=bool(numbers[i, RECEIVED] == 0),
+                sent=int(numbers[i, REQUESTS]),
             )
             if alert:
                 if alert.raised is None:
@@ -64,15 +67,15 @@ class Detector:
                     new.append(alert)
                 alert.latest = numbers[i]
                 self.changed[id(alert)] = alert
-        self.drift.add(numbers[~suspicious])
         self.alerts.forget(self.meter.now)
-        self.count(len(connections), int(suspicious.sum()))
+        unsure = (scores > UNSURE) & ~suspicious
+        self.count(len(connections), int(suspicious.sum()), int(unsure.sum()))
         return new
 
-    def count(self, connections: int, suspicious: int) -> None:
+    def count(self, connections: int, suspicious: int, unsure: int) -> None:
         packets, size = self.meter.packets, self.meter.bytes
-        minute = self.minutes.setdefault(int(self.meter.now // 60), [0, 0, 0, 0])
-        for i, more in enumerate((packets - self.counted[0], size - self.counted[1], connections, suspicious)):
+        minute = self.minutes.setdefault(int(self.meter.now // 60), [0, 0, 0, 0, 0])
+        for i, more in enumerate((packets - self.counted[0], size - self.counted[1], connections, suspicious, unsure)):
             minute[i] += more
         self.counted = packets, size
 
@@ -88,18 +91,19 @@ class Detector:
 
     def row(self, alert: Alert) -> dict[str, Any]:
         """What the database keeps of an alert. If there are several addresses or ports, it is the most common one."""
+        port = alert.ports.most_common(1)[0][0]
         return {
             "kind": alert.kind,
             "source": alert.sources.most_common(1)[0][0],
             "target": alert.targets.most_common(1)[0][0],
-            "port": alert.ports.most_common(1)[0][0],
+            "port": port,
             "first_seen": alert.first,
             "last_seen": alert.last,
             "raised": alert.raised,
             "connections": alert.count,
             "score": sum(score for *_, score in alert.items) / len(alert.items),
             "detail": alert.detail(),
-            "reasons": json.dumps(self.model.reasons(alert.latest)),
+            "reasons": json.dumps(self.model.reasons(alert.latest, None if alert.kind == "scan" else port)),
         }
 
 
@@ -160,7 +164,6 @@ class Sensor:
                 "open": len(meter.table),
                 "trained": self.detector.model.card["trained"],
                 "threshold": self.detector.model.threshold,
-                "drift": json.dumps(self.detector.drift.result()),
             },
         )
         self.saved = time.monotonic()
@@ -168,12 +171,14 @@ class Sensor:
     def recording(self, file: BinaryIO) -> None:
         """Goes through a recording as fast as it can. Every second of the recording is one step."""
         meter, next_step = self.detector.meter, 0.0
-        for packet in read(file):
-            meter.add(*packet)
-            if meter.now >= next_step:
-                self.step(meter.finished())
-                next_step = meter.now + 1
-        self.step(meter.finished(everything=True), save=True)
+        try:
+            for packet in read(file):
+                meter.add(*packet)
+                if meter.now >= next_step:
+                    self.step(meter.finished())
+                    next_step = meter.now + 1
+        finally:  # if the recording is damaged, everything before that still counts
+            self.step(meter.finished(everything=True), save=True)
 
     def live(self, packets: BinaryIO) -> None:
         """One thread takes in the packets, and this one judges the connections once a second."""
@@ -206,27 +211,20 @@ class Sensor:
             raise failed[0]
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("source", nargs="+", help="a network card, one or more recordings, or - for standard input")
-    parser.add_argument("--database", type=pathlib.Path, default=pathlib.Path("detector.db"))
-    args = parser.parse_args()
-    source = args.source[0]
-    sensor = Sensor(
-        Detector(Model()), Store(args.database), " ".join(args.source), tell=lambda text: print(text, flush=True)
-    )
-    if source == "-":
+def watch(sensor: Sensor, sources: list[str]) -> None:
+    """Reads the recordings, or watches the network card until somebody presses Ctrl+C."""
+    if sources == ["-"]:
         sensor.live(sys.stdin.buffer)
-    elif all(pathlib.Path(name).is_file() for name in args.source):
+    elif pathlib.Path(sources[0]).suffix in (".pcap", ".pcapng", ".cap", ".gz") or pathlib.Path(sources[0]).is_file():
         begin = time.time()
-        for name in args.source:
+        for name in sources:
             with (gzip.open if name.endswith(".gz") else open)(name, "rb") as file:
                 sensor.recording(cast(BinaryIO, file))
         packets, alerts = sensor.detector.meter.packets, sum(sensor.raised.values())
         print(f"{packets:,} packets in {time.time() - begin:.0f} s, {alerts} alerts.")
     else:
-        sensor.capture = Capture(source)
-        print(f"Watching {source}. Press Ctrl+C to stop.", flush=True)
+        sensor.capture = Capture(sources[0])
+        print(f"Watching {sources[0]}. Press Ctrl+C to stop.", flush=True)
         try:
             sensor.live(sensor.capture.packets)
             sys.exit("The capture ended: " + "; ".join(sensor.capture.messages))
@@ -235,6 +233,22 @@ def main() -> None:
         finally:
             sensor.capture.stop()
             sensor.save()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("source", nargs="+", help="a network card, one or more recordings, or - for standard input")
+    parser.add_argument("--database", type=pathlib.Path, default=pathlib.Path("detector.db"))
+    args = parser.parse_args()
+    try:
+        store = Store(args.database)
+        what = args.source[0] if len(args.source) == 1 else f"{len(args.source)} recordings"
+        sensor = Sensor(Detector(Model()), store, what, lambda text: print(text, flush=True))
+        watch(sensor, args.source)
+    except sqlite3.OperationalError as error:
+        sys.exit(f"{args.database}: {error}")
+    except (NotARecording, OSError) as error:
+        sys.exit(str(error))
 
 
 if __name__ == "__main__":

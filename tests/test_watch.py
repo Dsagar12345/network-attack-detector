@@ -11,7 +11,6 @@ import sys
 import threading
 import time
 
-import numpy as np
 import pytest
 from handmade import ACK, RST, SYN, Talk, pcap
 
@@ -158,25 +157,11 @@ def test_nobody_is_called(tmp_path):
 def test_reasons_are_plausible(sensor):
     sensor.recording(pcap(scan(1000.0)))
     (alert,) = sensor.store.alerts()
-    assert alert["reasons"] and all(reason["name"] in NAMES and reason["less"] > 0 for reason in alert["reasons"])
+    reasons = alert["reasons"]["numbers"]
+    assert reasons and all(reason["name"] in NAMES and reason["less"] > 0 for reason in reasons)
 
 
-def test_drift(model):
-    """The card's own network looks familiar, and a very different one doesn't."""
-    detector = Detector(model)
-    assert detector.drift.result() is None, "too early to say"
-    chance = np.random.default_rng(0)
-    usual = np.array(
-        [
-            model.card["steps"][name][chance.integers(len(model.card["steps"][name]))]
-            if len(model.card["steps"][name])
-            else 0
-            for _ in range(3000)
-            for name in NAMES
-        ],
-        np.float32,
-    ).reshape(3000, -1)
-    detector.drift.add(usual)
-    familiar = len(detector.drift.result())
-    detector.drift.add(np.full((60_000, len(NAMES)), 1e6, np.float32))
-    assert len(detector.drift.result()) > familiar + 10
+def test_unsure(sensor):
+    """In the networks that it learned from, the model is almost never unsure."""
+    sensor.recording(pcap([p for i in range(1200) for p in Talk(9000 + i, source_port=2000 + i).visit().packets]))
+    assert sensor.store.totals()["connections"] == 1200 and 0 <= sensor.store.unsure() <= 1

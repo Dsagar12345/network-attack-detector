@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS minutes (       -- what went through the network, min
     packets     INTEGER NOT NULL,
     bytes       INTEGER NOT NULL,
     connections INTEGER NOT NULL,
-    suspicious  INTEGER NOT NULL
+    suspicious  INTEGER NOT NULL,
+    unsure      INTEGER NOT NULL           -- not suspicious, but the model wasn't sure
 );
 CREATE TABLE IF NOT EXISTS sensor (name TEXT PRIMARY KEY, value NOT NULL);
 """
@@ -71,12 +72,13 @@ WHERE id = :id
 EVIDENCE = "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 
 MINUTES = """
-INSERT INTO minutes VALUES (?, ?, ?, ?, ?)
+INSERT INTO minutes VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (minute) DO UPDATE SET
     packets     = packets     + excluded.packets,
     bytes       = bytes       + excluded.bytes,
     connections = connections + excluded.connections,
-    suspicious  = suspicious  + excluded.suspicious
+    suspicious  = suspicious  + excluded.suspicious,
+    unsure      = unsure      + excluded.unsure
 """
 
 SENSOR = "INSERT INTO sensor VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value"
@@ -99,12 +101,14 @@ FROM clock LEFT JOIN minutes USING (minute)
 ORDER BY clock.minute
 """
 
+# The sums of the last so many minutes.
 TOTALS = """
 SELECT coalesce(sum(packets), 0)     AS packets,
        coalesce(sum(bytes), 0)       AS bytes,
        coalesce(sum(connections), 0) AS connections,
-       coalesce(sum(suspicious), 0)  AS suspicious
-FROM minutes
+       coalesce(sum(suspicious), 0)  AS suspicious,
+       coalesce(sum(unsure), 0)      AS unsure
+FROM minutes WHERE minute > (SELECT max(minute) FROM minutes) - ?
 """
 
 DAYS = 30  # how long everything is kept
@@ -188,9 +192,15 @@ class Store:
         with self.open() as database:
             return dict(database.execute("SELECT name, value FROM sensor").fetchall())
 
-    def totals(self) -> dict[str, int]:
+    def totals(self, minutes: int = DAYS * 24 * 60) -> dict[str, int]:
         with self.open() as database:
-            return dict(database.execute(TOTALS).fetchone())
+            return dict(database.execute(TOTALS, [minutes]).fetchone())
+
+    def unsure(self) -> float | None:
+        """The share of the last day's harmless connections that the model wasn't sure about, if there are enough."""
+        day = self.totals(24 * 60)
+        harmless = day["connections"] - day["suspicious"]
+        return day["unsure"] / harmless if harmless >= 1000 else None
 
     # What splunk.py needs
 

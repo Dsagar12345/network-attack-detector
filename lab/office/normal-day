@@ -1,6 +1,9 @@
 #!/bin/bash
 # An ordinary day at the office, in about two minutes. None of this may raise an alert.
-page() { curl -s -o /dev/null --parallel "http://server/$1.html" "http://server/picture1.jpg?$1" -o /dev/null "http://server/picture2.jpg?$1" -o /dev/null "http://server/page.js?$1" -o /dev/null; }
+# A browser says more about itself than curl does.
+browser=(-H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+    -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" -H "Accept-Language: en-IN,en;q=0.9" -H "Cookie: session=4f0c1b7e2d9a4c55")
+page() { curl -s "${browser[@]}" --parallel -o /dev/null "http://server/$1.html" -o /dev/null "http://server/picture1.jpg?$1" -o /dev/null "http://server/picture2.jpg?$1" -o /dev/null "http://server/page.js?$1"; }
 asha() { sshpass -p "${2:-kT7-pLz4-wQx}" ssh -o StrictHostKeyChecking=no -o LogLevel=ERROR asha@server "$1"; }
 
 echo "A monitoring program asks the website every 10 seconds whether it is still there."

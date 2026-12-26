@@ -52,7 +52,7 @@ def examine(folder: pathlib.Path, network: str, days, model) -> dict:
     """
     results = {str(threshold): {"noticed": {}, "false": 0, "strangers": [0, 0]} for threshold in THRESHOLDS}
     for name in days:
-        day = load(folder, network, name)
+        day = load(folder, network, name, exam=True)
         sure = model.ask(day)
         for threshold in THRESHOLDS:
             result = results[str(threshold)]
@@ -86,7 +86,7 @@ def unknown_attacks(folder: pathlib.Path) -> dict:
         results[family] = {}
         for network in DAYS:
             for name in DAYS[network]:
-                day = load(folder, network, name)
+                day = load(folder, network, name, exam=True)
                 day["attack"] = group(day["attack"])
                 attacks = np.unique(day["attack"][day["family"] == FAMILIES.index(family)]).tolist()
                 if attacks:

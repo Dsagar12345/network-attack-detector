@@ -7,7 +7,7 @@ The model never sees what is inside a packet. It sees how big the packets are, w
 - It works for encrypted connections too, and nobody's messages are read.
 - An attack that hides in a single, ordinary-looking connection stays hidden.
 
-An alert needs at least three suspicious connections within five minutes. Everything that follows is added to the same alert, until there are ten quiet minutes.
+An alert needs at least three suspicious connections within ten minutes. Everything that follows is added to the same alert, until nothing happens for ten minutes.
 
 ## Port scan
 

@@ -9,6 +9,8 @@ import json
 import math
 import pathlib
 import shutil
+import sqlite3
+import sys
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
@@ -91,7 +93,7 @@ TEMPLATES.globals.update(
 def state(store: Store) -> dict[str, Any]:
     sensor = store.sensor()
     silent = time.time() - sensor["seen"] if sensor else None
-    return {"sensor": sensor, "silent": silent, "drift": json.loads(sensor["drift"]) if sensor else None}
+    return {"sensor": sensor, "silent": silent}
 
 
 def overview(store: Store, **look: Any) -> str:
@@ -99,7 +101,8 @@ def overview(store: Store, **look: Any) -> str:
     for alert in alerts[:50]:
         alert["evidence"] = (store.alert(alert["id"]) or {"evidence": []})["evidence"][:3]
     page = TEMPLATES.get_template("overview.html")
-    return page.render(alerts=alerts, traffic=store.traffic(), totals=store.totals(), **state(store), **look)
+    seen = {"traffic": store.traffic(), "totals": store.totals(), "unsure": store.unsure()}
+    return page.render(alerts=alerts, **seen, **state(store), **look)
 
 
 def one_alert(store: Store, number: int, **look: Any) -> str | None:
@@ -121,15 +124,16 @@ def export(store: Store, to: pathlib.Path) -> None:
 
 def metrics(store: Store) -> str:
     """For Prometheus, so that a company can watch the detector itself."""
-    sensor, alerts = store.sensor(), store.alerts()
-    strange = len(json.loads(sensor.get("drift", "null")) or [])
+    sensor, alerts, totals = store.sensor(), store.alerts(), store.totals()
     values = [
         ("packets_total", "counter", sensor.get("packets", 0), "Packets that the sensor has seen"),
         ("packets_lost_total", "counter", sensor.get("lost", 0), "Packets lost because the sensor was too slow"),
         ("packets_broken_total", "counter", sensor.get("broken", 0), "Packets that made no sense"),
         ("connections_open", "gauge", sensor.get("open", 0), "Connections that are still going on"),
         ("seen_seconds", "gauge", round(sensor.get("seen", 0)), "When the sensor last gave a sign of life"),
-        ("strange_numbers", "gauge", strange, "How many of the model's numbers differ a lot from the training"),
+        ("connections_total", "counter", totals["connections"], "Connections that the model has judged"),
+        ("connections_suspicious_total", "counter", totals["suspicious"], "Connections that it found suspicious"),
+        ("connections_unsure_total", "counter", totals["unsure"], "Connections that it wasn't sure about"),
     ]
     lines = []
     for name, kind, value, about in values:
@@ -207,8 +211,12 @@ if __name__ == "__main__":
     parser.add_argument("--host", default="127.0.0.1", help="the default can only be reached from this computer")
     parser.add_argument("--export", type=pathlib.Path, help="write the pages into this folder instead")
     args = parser.parse_args()
-    if args.export:
-        export(Store(args.database), args.export)
-    else:
-        print("The page is at http://localhost:8090", flush=True)
-        uvicorn.run(make_app(args.database), host=args.host, port=8090, log_level="warning", use_colors=False)
+    try:
+        if args.export:
+            export(Store(args.database), args.export)
+        else:
+            app = make_app(args.database)
+            print("The page is at http://localhost:8090", flush=True)
+            uvicorn.run(app, host=args.host, port=8090, log_level="warning", use_colors=False)
+    except sqlite3.OperationalError as error:
+        sys.exit(f"{args.database}: {error}")

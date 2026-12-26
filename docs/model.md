@@ -6,7 +6,7 @@ What the detector's model is, what it learned from, and how far you can trust it
 
 It is a random forest: 200 decision trees that vote. It gets 41 numbers about one connection, and says how sure it is that the connection is harmless, a port scan, password guessing, a denial of service, an attack on a website or remote control.
 
-A connection is suspicious if the model is less than 30% sure that it is harmless. One suspicious connection is never an alert. It takes three within five minutes, from the same address, or for a denial of service, against the same service.
+A connection is suspicious if the model is less than 30% sure that it is harmless. One suspicious connection is never an alert. It takes three within ten minutes, from the same address, or for a denial of service, against the same computer.
 
 The file is [model/detector.onnx](../model). ONNX is a format for models that can only calculate. The usual format of scikit-learn can run any program when it is loaded, so nobody should download a model like that.
 
@@ -35,7 +35,7 @@ These are the ones that help the model most. A share of 10% means that a tenth o
 | --- | --- | --- |
 | 2017 | An office with 14 computers, attacked over five days | [CICIDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), 52 GB of recorded packets |
 | 2018 | A company with hundreds of computers in Amazon's cloud, attacked over nine days | [CSE-CIC-IDS2018](https://www.unb.ca/cic/datasets/ids-2018.html), one recording for each computer. I used the attacked computers and 40 others of each day. |
-| Own | Two servers, 90 people, 14 harmless programs, 20 bots and four attackers with 55 different attacks | [training/lab](../training/lab), recorded twice: once with everybody close together, and once with most of them far away |
+| Own | Two servers, 90 people, 14 harmless programs, 20 bots and four attackers with 59 different attacks | [training/lab](../training/lab), recorded twice: once with everybody close together, and once with most of them far away |
 | Prague | Harmless traffic only: people visit hundreds of websites, one shares files, one chats for 22 hours. **Only for the test.** | [The Stratosphere lab](https://www.stratosphereips.org/datasets-normal) of the Czech Technical University |
 
 The labels of 2017 and 2018 have many mistakes. I used the times and addresses that [Liu, Engelen and others](https://intrusion-detection.distrinet-research.be/CNS2022/) corrected, and left out what stays unclear: calls that got nowhere, and what an attacker's computer does besides attacking.

@@ -199,6 +199,24 @@ def only(address, packets):
     return (packet for packet in packets if raw in (packet[1][26:30], packet[1][30:34]))
 
 
+def everybody_alone(packets):
+    """The packets of each computer of my own network, as if it had the servers for itself: {place: packets}
+
+    There, many people use the same servers at the same time. In a quiet network, a server may have a
+    single visitor, and without this, the model would find that suspicious. The floods are too big for
+    the memory, so main() reads them on their own.
+    """
+    servers = {socket.inet_aton(f"10.30.0.{last}") for last in (10, 11, 250)}
+    others = {socket.inet_aton(f"10.30.0.{last}") for last in (2, 203)}
+    places = collections.defaultdict(list)
+    for packet in packets:
+        source, target = packet[1][26:30], packet[1][30:34]
+        client = target if source in servers else source
+        if client[:3] == b"\x0a\x1e\x00" and client not in others and {source, target} & servers:
+            places[f"only {socket.inet_ntoa(client)}"].append(packet)
+    return places
+
+
 def build(recordings, label, most, name):
     """Goes through the recordings one after the other: {place: function that opens it}"""
     parts, counts = [], collections.Counter()
@@ -248,11 +266,15 @@ def main():
             "switch": lambda packets: packets,
             "server a": lambda packets: only("10.30.0.10", packets),
             "server b": lambda packets: only("10.30.0.11", packets),
+            "only 10.30.0.203": lambda packets: only("10.30.0.203", packets),
         }
         recordings = {
             place: (lambda view=view: view(download.read(open(recording, "rb", 1 << 20))))
             for place, view in views.items()
         }
+        with open(recording, "rb") as file:
+            quiet = everybody_alone(download.read(file))
+        recordings |= {place: (lambda packets=packets: packets) for place, packets in quiet.items()}
         data = build(recordings, lambda rows: label_own(rows, steps), args.most, name)
     elif args.network == "prague":
         recordings = {

@@ -1,0 +1,59 @@
+# How it was made
+
+The detector is simple now, but it didn't start that way. This page is about what didn't work, and what changed because of it. The numbers here are from those earlier versions. The current ones are in the [README](../README.md) and in [model.md](model.md).
+
+## Why not just take the ready-made files?
+
+CICIDS2017 is the dataset that most projects use. It comes as a table with about 80 numbers for each connection, and many people report 99% on it. I started from the recorded packets instead, all 52 GB of them, for three reasons:
+
+- **A sensor can't use a table.** It gets packets, so it has to compute the numbers itself. If the training data come from another program, the two never quite agree, and the model gets something else than it learned from. Here, the same code makes the numbers for the training and for the sensor.
+- **Many labels are wrong.** [Liu, Engelen and others](https://intrusion-detection.distrinet-research.be/CNS2022/) went through the recordings and found that. They published the right times and addresses. My labels follow theirs, and I compared the result with their files: for 14 of 15 attacks, the meter finds every connection that they list.
+- **The usual test is too easy.** It puts connections at random into the training or the test. But a flood has 100,000 connections that are almost the same, so the model has already seen the test.
+
+## What was in the recordings
+
+I only trusted the data after I had looked at the packets myself. Three things were wrong with them:
+
+- **Some packets are there twice.** The switch of 2017 recorded every packet between two inside computers when it came in and when it went out again. Those are 3 to 5% of all packets, and never one from the attacker outside. A model that counts packets could learn to recognise attacks by that. Now the meter leaves out the copies.
+- **Some packets are too big to exist.** Network cards glue packets together to save work, and the recording shows them glued. The meter cuts them again.
+- **The attacker's other calls are labelled as harmless.** My first model raised 296 false alarms, and 295 of them were about the same computer. It was scanning the network at that time. Only the scan had a label, not the rest of what it did. Such connections don't count as anything now.
+
+## Three models
+
+I trained a dense neural network and a 1D-CNN with PyTorch, and a random forest to have something simple to compare them with. The CNN doesn't get any numbers, but the first 32 packets of each connection, so it can find its own patterns.
+
+On data from the same network, all three were almost perfect. Then I trained them in one network and tested them in the other. The CNN found 12 of 15 attacks, but it also raised 72 false alerts. The forest found 12 of 15 without a single one.
+
+The dense network came closer, with 10 attacks and one false alert. I tried five changes that should make it better in a new network. It found a few more attacks then, and raised 11 false alerts at best. So the detector uses the forest.
+
+Two ideas helped all models:
+
+- **What happens around a connection matters more than the connection.** One knock on a door looks harmless. A thousand of them don't. Without the numbers about the last minute, the forest found 8 of 15 attacks instead of 12, and raised 64 false alerts instead of none.
+- **The model must not learn how far away the attacker is.** All attacks of 2017 come from the next room, so their answers are fast. I tested that by making all times up to 100 times shorter, or 10 times longer. The forest found only 8 to 10 attacks then. Now the training stretches and squeezes the times at random, and it finds 12 again.
+
+## The first exam
+
+Then I ran the detector live, in its own lab, with five attacks. It caught three. It missed the password guessing and the remote control, and on an ordinary day at the office, everything looked slightly suspicious.
+
+The reason was in the training data. Nobody in the recordings of 2017 and 2018 visits a website of the company from outside. There is no monitoring program, no backup and no search engine. The model had never seen a server doing its ordinary work.
+
+So I built [a third network](../training/lab) and recorded it. 90 people visit two servers, there are programs that are as regular as a bot or as fast as an attack, and attackers use 59 different commands. Four new numbers count how often a computer called the same service in the last ten minutes, and how regularly. After that, the detector caught all five.
+
+I recorded this network twice. In Docker, an answer takes a tenth of a millisecond, and in reality it takes a hundred times longer. In the second recording, a small program holds back everything from people, bots and attackers, as if they were up to 300 milliseconds away.
+
+## The attackers that nobody had labelled
+
+When I tested the model in the network of 2018, it sometimes raised alerts about computers that weren't in the list of attackers. They weren't false alarms. The computers of 2018 stood in the open internet, and strangers tried passwords on them all day long. The labels say that this traffic is harmless.
+
+I looked into the packets of nine computers. The calls bring user names, one after the other. "avalon", "arktest", "ap", "angela" come from one address, and "denver", "dispatch2", "ecadmin" from its neighbour, so somebody had split the alphabet between them.
+
+This was the hardest test so far, and the model failed it. An address that calls the Remote Desktop of one computer at least 100 times in a day is guessing. That happened 398 times, and the model noticed 17 of them. It had learned what password guessing looks like for SSH and FTP, but not for Remote Desktop.
+
+So now it learns from real attackers too. Almost a third of them were kept for the test, together with their neighbours, and it recognises most of these as well. Real attackers aren't in any lab, so I think this is the most useful part of the training data.
+
+## Alerts
+
+A model that is right for 99.99% of all connections still raises 40 false alarms on a day with 400,000 connections. Nobody reads that. Two rules turn the model's answers into something that a person can work with:
+
+- **Three suspicious connections within ten minutes.** An attack rarely consists of a single connection, and a mistake of the model rarely comes three times in a row. At first, I gave them only five minutes. But among the real attackers in the training part, 32 of 273 visits were too slow for that.
+- **Everything that belongs together is one alert.** At first, a flood raised thousands of them.

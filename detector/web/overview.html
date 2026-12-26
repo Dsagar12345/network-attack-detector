@@ -53,9 +53,9 @@
   <div><dt>Lost</dt><dd>{% if sensor.lost %}<strong>{{ "{:,}".format(sensor.lost) }} packets, because there were more than it could read</strong>{% else %}no packets{% endif %}</dd></div>
   <div><dt>Model</dt><dd>trained on {{ sensor.trained }}. An alert needs a score of {{ sensor.threshold }}</dd></div>
   <div><dt>This network</dt><dd>
-    {%- if drift is none %}too few connections to compare it with the networks from the training
-    {%- elif not drift %}looks like the networks from the training
-    {%- else %}differs from the networks from the training in {{ drift | length }} of the model's numbers, most of all in: {{ drift[:3] | map(attribute=0) | join(", ") }}. The more it differs, the less you should rely on the model{% endif %}</dd></div>
+    {%- if unsure is none %}too few connections to say whether the model knows networks like this one
+    {%- elif unsure < 0.02 %}in the last 24 hours, the model was unsure about {{ "%.1f" | format(100 * unsure) }}% of the harmless connections. That is as usual
+    {%- else %}<strong>in the last 24 hours, the model was unsure about {{ "%.0f" | format(100 * unsure) }}% of the harmless connections.</strong> It hasn't learned from a network like this one, so expect mistakes{% endif %}</dd></div>
 </dl>
 {% endif %}
 {% endblock %}

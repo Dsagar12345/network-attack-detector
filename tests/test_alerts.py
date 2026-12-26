@@ -2,14 +2,14 @@
 
 import pytest
 
-from detector.alerts import ENOUGH, KINDS, QUIET, WITHIN, Alerts
+from detector.alerts import ENOUGH, KINDS, QUIET, WITHIN, Alerts, duration
 
 
 def feed(steps, alerts=None):
     """Each step is (when, kind, source, target, port). Returns the different alerts, in order."""
     alerts, seen = alerts or Alerts(), []
     for when, kind, source, target, port in steps:
-        alert = alerts.add(when, kind, source, target, port, False, (when, source))
+        alert = alerts.add(when, kind, source, target, port, (when, source))
         if alert and alert not in seen:
             seen.append(alert)
     return seen
@@ -36,6 +36,13 @@ def test_different_things_are_different_alerts():
         for kind, source in (("scan", "a"), ("scan", "b"), ("guessing", "a"))
     ]
     assert len(feed(steps)) == 3
+
+
+def test_guessing_at_two_services_are_two_alerts():
+    """But the same service on many computers is one."""
+    ssh = [(i, "guessing", "a", f"computer {i}", 22) for i in range(5)]
+    assert len(feed(ssh)) == 1
+    assert len(feed(ssh + [(i, "guessing", "a", "computer 1", 21) for i in range(5)])) == 2
 
 
 def test_flood_from_many_addresses_is_one_alert():
@@ -71,6 +78,24 @@ def test_nothing_is_kept_forever():
 def test_what_it_says(kind, target, ports, says):
     (alert,) = feed([(i / 10, kind, "10.0.0.9", target(i), ports[i % len(ports)]) for i in range(1000)])
     assert alert.detail().startswith(says)
+
+
+def test_attack_on_a_website_counts_the_requests():
+    """A scanner sends thousands of requests over a few connections. The connections alone would look harmless."""
+    alerts = Alerts()
+    for i in range(10):
+        alert = alerts.add(i / 100, "web", "10.0.0.9", "10.0.0.1", 80, None, sent=460)
+    assert alert.detail() == (
+        "10.0.0.9 sent about 4,600 requests to port 80 (web) of 10.0.0.1 in less than a second, over 10 connections."
+    )
+
+
+@pytest.mark.parametrize(
+    "seconds, says",
+    [(0, "less than a second"), (1, "1 s"), (119, "119 s"), (120, "2 min"), (7100, "118 min"), (7200, "2 h")],
+)
+def test_duration(seconds, says):
+    assert duration(seconds) == says
 
 
 def test_every_kind_says_what_to_do():

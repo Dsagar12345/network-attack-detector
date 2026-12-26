@@ -34,12 +34,30 @@ def go_far_away(far=True):
         subprocess.run(["ip", "route", *way], check=far, stderr=subprocess.DEVNULL)
 
 
-async def get(session, url):
+async def get(session, url, seen=None):
+    """Asks for a page. A browser remembers what it has "seen", and only asks whether that has changed."""
+    seen = {} if seen is None else seen
     try:
-        async with session.get(url) as answer:
+        async with session.get(url, headers={"If-None-Match": seen[url]} if url in seen else {}) as answer:
             await answer.read()
+            if "ETag" in answer.headers:
+                seen[url] = answer.headers["ETag"]
     except FAILURES:
         pass  # the server may be down, because it is being attacked
+
+
+def browser():
+    """What a browser sends along with every question: between 300 and 1,000 bytes."""
+    system = random.choice(["Windows NT 10.0; Win64; x64", "Macintosh; Intel Mac OS X 10_15_7", "Linux; Android 16; K"])
+    headers = {
+        "User-Agent": f"Mozilla/5.0 ({system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+        "Accept": random.choice(["*/*", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,*/*;q=0.8"]),
+        "Accept-Language": random.choice(["en-IN,en;q=0.9", "en-US,en;q=0.9,hi;q=0.8,mr;q=0.7"]),
+        "Sec-Fetch-Mode": "navigate",
+    }
+    if random.random() < 0.7:
+        headers["Cookie"] = f"session={random.randbytes(random.randint(8, 300)).hex()}"
+    return headers
 
 
 async def look_up(address):
@@ -61,7 +79,7 @@ async def look_up(address):
 async def person(address, until):
     """Reads pages as a browser does: first the page, then its pictures over a few connections at once."""
     parallel, keeps, secure = random.choice([1, 2, 6, 6, 6, 8]), random.random() < 0.7, random.random() < 0.5
-    patience = random.choice([2, 5, 10, 25])
+    patience, headers, seen = random.choice([2, 5, 10, 25]), browser(), {}
     await asyncio.sleep(random.uniform(0, 40))
     while time.time() < until:
         site = f"http{'s' * secure}://{random.choice(SERVERS)}"
@@ -69,12 +87,15 @@ async def person(address, until):
         connector = aiohttp.TCPConnector(
             local_addr=(address, 0), limit_per_host=parallel, force_close=not keeps, ssl=False
         )
-        async with aiohttp.ClientSession(connector=connector, timeout=aiohttp.ClientTimeout(total=30)) as session:
+        timeout = aiohttp.ClientTimeout(total=30)
+        async with aiohttp.ClientSession(connector=connector, timeout=timeout, headers=headers) as session:
+            if random.random() < 0.5:
+                await get(session, f"{site}/favicon.ico")  # every browser asks for it, but it isn't there
             for _ in range(random.randint(1, 10)):
-                await get(session, f"{site}/p/{random.randint(1, 40)}.html")
+                await get(session, f"{site}/p/{random.randint(1, 40)}.html", seen)
                 await asyncio.gather(
                     *(
-                        get(session, f"{site}/a/{random.randint(1, 200)}")
+                        get(session, f"{site}/a/{random.randint(1, 200)}", seen)
                         for _ in range(random.choice([0, 2, 5, 12, 25]))
                     )
                 )

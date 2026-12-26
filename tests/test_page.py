@@ -22,7 +22,12 @@ ROW = {
     "connections": 4321,
     "score": 0.93,
     "detail": "10.0.0.9 called port 22 (SSH) of 10.0.0.1 4,321 times in 60 s.",
-    "reasons": json.dumps([{"name": "calls in a row", "value": 4321, "usual": 3, "rarely above": 40, "less": 0.2}]),
+    "reasons": json.dumps(
+        {
+            "port": 22,
+            "numbers": [{"name": "calls in a row", "value": 4321, "usual": 3, "rarely above": 40, "less": 0.2}],
+        }
+    ),
 }
 EVIDENCE = (
     1.8e9,
@@ -52,7 +57,7 @@ def fill(store, seen=None, **changes):
     alert = Alert("guessing", 0, 0)
     store.save(
         [(alert, ROW | changes, [EVIDENCE])],
-        [(int(1.8e9 // 60), 100, 9000, 20, 5)],
+        [(int(1.8e9 // 60), 100, 9000, 2005, 5, 200)],
         {
             "source": "eth0",
             "seen": seen or time.time(),
@@ -63,7 +68,6 @@ def fill(store, seen=None, **changes):
             "open": 3,
             "trained": "today",
             "threshold": 0.7,
-            "drift": '[["seconds", 0.4]]',
         },
     )
     return alert
@@ -82,7 +86,7 @@ def test_overview(store, page):
         and "Password guessing" in text
         and "4,321" in text
         and "7 packets, because" in text
-        and "differs from the networks" in text
+        and "unsure about 10% of the harmless" in text
     )
 
 
@@ -154,8 +158,8 @@ def test_metrics(store, page):
 
 
 def test_traffic_has_no_gaps(store):
-    store.save([], [(100, 1, 1, 1, 0), (103, 5, 5, 5, 5)], {})
-    store.save([], [(103, 1, 1, 1, 0)], {})
+    store.save([], [(100, 1, 1, 1, 0, 0), (103, 5, 5, 5, 5, 0)], {})
+    store.save([], [(103, 1, 1, 1, 0, 0)], {})
     assert [(m["minute"], m["connections"]) for m in store.traffic(5)] == [
         (99, 0),
         (100, 1),
@@ -163,6 +167,12 @@ def test_traffic_has_no_gaps(store):
         (102, 0),
         (103, 6),
     ]
+
+
+def test_unsure_is_about_the_last_day(store):
+    assert store.unsure() is None, "nothing was seen yet"
+    store.save([], [(100, 1, 1, 5000, 0, 5000), (2000, 1, 1, 1500, 500, 100)], {})
+    assert store.unsure() == 0.1, "100 of the 1,000 that weren't suspicious"
 
 
 def test_old_things_go(store):

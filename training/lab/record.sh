@@ -1,6 +1,6 @@
 #!/bin/bash
 # Records the training lab twice, for 25 minutes each, on Linux: record.sh folder
-# near.pcap: everybody is close together. far.pcap: people, bots and attackers are far away.
+# near.pcap: everybody is close together. far.pcap: everybody is far away from the servers.
 # Afterwards: python -m training.dataset own folder
 set -e
 folder=$(realpath "$1")

@@ -14,13 +14,13 @@
   {% if ordinary %}<figure><figcaption>For comparison: {{ ordinary.about }}</figcaption>{{ drawing(ordinary.connections, 10, 26) }}</figure>{% endif %}
 </div>
 
-{% if alert.reasons %}
+{% if alert.reasons.numbers %}
 <h2>Why the model was suspicious</h2>
-<p>These numbers counted most. On average, the model gave these connections a score of {{ "%.2f" | format(alert.score) }}. An alert needs {{ sensor.threshold }}.</p>
+<p>These numbers counted most. On average, the model gave these connections a score of {{ "%.2f" | format(alert.score) }}. An alert needs {{ sensor.threshold }}. "Usual" is what harmless connections {% if alert.reasons.port %}to port {{ alert.reasons.port }} {% endif %}had in the training.</p>
 <table class="reasons">
   <thead><tr><th scope="col">Number</th><th scope="col">Here</th><th scope="col">Usual</th><th scope="col">Rarely above</th></tr></thead>
   <tbody>
-  {% for reason in alert.reasons %}
+  {% for reason in alert.reasons.numbers %}
   <tr><th scope="row">{{ reason.name | capitalize }}</th><td><strong>{{ number(reason.value) }}</strong></td><td>{{ number(reason.usual) }}</td><td>{{ number(reason["rarely above"]) }}</td></tr>
   {% endfor %}
   </tbody>

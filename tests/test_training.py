@@ -5,6 +5,7 @@ import pathlib
 
 import numpy as np
 import pytest
+from handmade import Talk
 
 pytest.importorskip("torch", reason="only needed for the training: pip install -r requirements-training.txt")
 pytest.importorskip("skl2onnx")
@@ -12,7 +13,7 @@ import onnxruntime
 
 from detector.features import CONNECTION, NAMES
 from training import days, models
-from training.dataset import ATTACKERS, FAMILIES, UNCLEAR, Collection, label, rules
+from training.dataset import ATTACKERS, FAMILIES, UNCLEAR, Collection, everybody_alone, label, rules
 from training.exam import mark, watch
 from training.train import save
 
@@ -105,6 +106,66 @@ def test_the_test_has_other_computers():
     day = a_day()
     test, harmless = days.is_test(day, "2018"), day["family"] == 0
     assert not set(day["place"][harmless & test]) & set(day["place"][harmless & ~test])
+
+
+def calls(source, many, place=0, sent=500, new=1):
+    """Calls to the Remote Desktop of one computer, as (source, place, bytes from the source, beginning seen)."""
+    return [(source, place, sent, new)] * many
+
+
+def remote_desktop(*rows):
+    source, place, sent, new = zip(*(row for group in rows for row in group), strict=True)
+    numbers = np.zeros((len(source), len(NAMES)), np.float32)
+    numbers[:, NAMES.index("bytes from source")] = sent
+    numbers[:, NAMES.index("beginning seen")] = new
+    day = a_day(attack=1, harmless=len(source) - 1)
+    return day | {
+        "source": np.array(source, "S39"),
+        "place": np.array(place),
+        "numbers": numbers,
+        "port": np.full(len(source), 3389),
+        "family": np.full(len(source), UNCLEAR, np.int8),
+        "attack": np.full(len(source), "", "U40"),
+    }
+
+
+def test_strangers():
+    """Whoever calls the Remote Desktop of one computer 100 times is guessing, unless it is one long session."""
+    day = remote_desktop(
+        calls("1.2.3.4", 100),
+        calls("5.6.7.8", 99),
+        calls("9.9.9.9", 60, place=1) + calls("9.9.9.9", 60, place=2),  # not often enough on one computer
+        calls("2.2.2.2", 300, sent=0),  # never says anything
+        calls("3.3.3.3", 300, new=0),  # one session, which the meter looks at once a minute
+        calls("131.202.1.1", 5),  # the researchers
+    )
+    days.find_strangers(day)
+    assert set(day["source"][day["family"] == FAMILIES.index("guessing")].tolist()) == {b"1.2.3.4"}
+    assert set(day["attack"].tolist()) == {"", "stranger 1.2.3.4"}
+    assert set(day["source"][day["family"] == 0].tolist()) == {b"131.202.1.1"}
+    assert set(days.group(day["attack"]).tolist()) == {"", "strangers"}
+
+
+def test_neighbours_are_on_the_same_side_of_the_test():
+    """One group of attackers often has many addresses. If the model knows one of them, the others are no test."""
+    day = remote_desktop(*(calls(f"{net}.0.0.{last}", 100) for net in range(20, 60) for last in (1, 2, 3)))
+    days.find_strangers(day)
+    test, network = days.is_test(day, "2018"), np.char.partition(day["source"], b".")[:, 0]
+    assert all(len(set(test[network == one].tolist())) == 1 for one in np.unique(network))
+    assert 0.1 < test.mean() < 0.5
+
+
+def test_quiet_networks():
+    """My own network is also read as if each computer had the servers for itself."""
+    visitor, neighbour = {"source": "10.30.0.101", "target": "10.30.0.10"}, {"source": "10.30.0.50"}
+    packets = Talk(**visitor).visit().packets + Talk(**neighbour, target="10.30.0.11").visit().packets
+    packets += Talk(source="10.30.0.203", target="10.30.0.10").visit().packets  # the floods
+    packets += Talk(source="10.30.0.101", target="10.30.0.102").visit().packets  # no server
+    places = everybody_alone((when, data, len(data)) for when, data in packets)
+    assert {place: len(some) for place, some in places.items()} == {
+        "only 10.30.0.101": len(Talk().visit().packets),
+        "only 10.30.0.50": len(Talk().visit().packets),
+    }
 
 
 def test_weights():
