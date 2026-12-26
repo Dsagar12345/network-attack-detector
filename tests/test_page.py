@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from detector.alerts import Alert
-from detector.page import make_app, names
+from detector.page import clock, day, make_app, names
 from detector.store import DAYS, Store
 
 ROW = {
@@ -103,6 +103,11 @@ def test_overview(store, page):
         and "7 packets, because" in text
         and "unsure about 10% of the harmless" in text
     )
+
+
+@pytest.mark.parametrize("when", [-2400, 0, 1.8e9, 1e18])
+def test_any_time_can_be_shown(when):
+    assert re.fullmatch(r"\d\d:\d\d", clock(when)) and re.fullmatch(r"\w+ \d\d \w+ \d+", day(when))
 
 
 def test_the_list_names_the_worst_weakness_first():

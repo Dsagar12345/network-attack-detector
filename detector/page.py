@@ -22,7 +22,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .alerts import BY_RULES, KINDS, SERVICES
+from .alerts import BY_RULES, KINDS, SERVICES, local
 from .features import FIRST_PACKETS
 from .store import Store
 
@@ -52,11 +52,11 @@ def bars(packets: list, middle: float) -> list[dict[str, Any]]:
 
 
 def clock(when: float, seconds: bool = False) -> str:
-    return time.strftime("%H:%M:%S" if seconds else "%H:%M", time.localtime(when))
+    return time.strftime("%H:%M:%S" if seconds else "%H:%M", local(when))
 
 
 def day(when: float) -> str:
-    return time.strftime("%A %d %B %Y", time.localtime(when))
+    return time.strftime("%A %d %B %Y", local(when))
 
 
 def number(value: float) -> str:

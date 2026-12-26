@@ -38,5 +38,16 @@ jobs:
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
+      - name: Is GitHub Pages switched on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow ]; then
+            echo "on=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Nobody can see the website yet. Choose Settings > Pages > Source: GitHub Actions, and run this again."
+          fi
       - id: deploy
+        if: steps.pages.outputs.on
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

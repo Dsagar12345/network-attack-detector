@@ -184,7 +184,10 @@ def test_late_packets_count_as_memory(rules):
     assert 0 < connection.text.size() <= 100_000 and meter.held >= connection.text.size()
 
 
-def test_a_rule_that_is_used_against_the_detector_gets_a_break():
+@pytest.mark.parametrize("step", [1e-9, 1 / 64], ids=["exact clock", "rough clock of Windows"])
+def test_a_rule_that_is_used_against_the_detector_gets_a_break(monkeypatch, step):
+    exact = time.thread_time
+    monkeypatch.setattr(time, "thread_time", lambda: exact() // step * step)
     slow = r'alert tcp any any -> any any (msg:"slow"; content:"start"; pcre:"/start(?:a|aa)+$/"; sid:1;)'
     good = 'alert tcp any any -> any any (msg:"good"; content:"/etc/passwd"; sid:2;)'
     made = Rules()

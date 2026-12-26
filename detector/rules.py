@@ -18,6 +18,7 @@ from .language import LONGEST, PAYLOAD, SAME, NotSupported, Reader, Rule
 from .text import Change, Message
 
 BUDGET = 0.2  # seconds for one message. After that it is given up, so that nobody can bring this to a halt
+SLOW = LONGEST * 0.9  # so many seconds are too long for one rule. A little less, because clocks aren't exact
 STRIKES = 5  # if a rule was too slow so many times, somebody is using it to do that. Then it is switched off
 MOST = 200_000  # so many counters are kept
 ORDER = operator.attrgetter("order")
@@ -193,15 +194,17 @@ class Rules:
     def _true(self, found: dict[int, Rule], message: Message, talk: Talk) -> list[Rule]:
         """Checks these rules exactly. Those that leave marks come first, and those that look for them last."""
         matches, whole, work = list[Rule](), PAYLOAD in message.parts, time.thread_time()
-        now = time.monotonic()
+        now = time.perf_counter()
         until = now + BUDGET
         for rule in sorted(found.values(), key=ORDER) if len(found) > 1 else found.values():
             if whole and (rule.sid, message.back) in talk.found:
                 continue
             true = self.true(rule, message, talk)
-            before, now = now, time.monotonic()
-            if now - before > LONGEST and time.thread_time() - work > LONGEST:  # and not only because of other programs
-                self.strike(rule)
+            before, now = now, time.perf_counter()
+            if now - before > SLOW:
+                before, work = work, time.thread_time()
+                if work - before > SLOW / 2:  # other programs didn't cause it. On Windows, this clock is very rough
+                    self.strike(rule)
             if true:
                 if whole:
                     talk.found.add((rule.sid, message.back))

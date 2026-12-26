@@ -26,7 +26,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import known
-from .alerts import BY_RULES, KINDS, QUIET, Alert, Alerts, address
+from .alerts import BY_RULES, KINDS, QUIET, Alert, Alerts, address, local
 from .capture import Capture
 from .connections import BACK, FIN, RST, SYN, Connection, Meter
 from .features import FIRST_PACKETS, NAMES
@@ -226,7 +226,7 @@ class Sensor:
             self.raised[alert.kind] += not alert.counted
             alert.counted = True
             what = known.detail(alert) if alert.kind in BY_RULES else alert.detail()
-            self.tell(f"{time.strftime('%H:%M:%S', time.localtime(alert.raised))}  {KINDS[alert.kind].name}: {what}")
+            self.tell(f"{time.strftime('%H:%M:%S', local(alert.raised or 0))}  {KINDS[alert.kind].name}: {what}")
         if save or time.monotonic() - self.saved > 1:
             self.save()
 

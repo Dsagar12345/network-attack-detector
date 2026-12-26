@@ -5,6 +5,7 @@ needs a few that belong together, and everything that follows is added to the sa
 """
 
 import socket
+import time
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
@@ -185,6 +186,11 @@ class Alert:
 
 def address(raw: bytes) -> str:
     return socket.inet_ntop(socket.AF_INET if len(raw) == 4 else socket.AF_INET6, raw)
+
+
+def local(when: float) -> time.struct_time:
+    """The time here. A recording can contain any time, but Windows knows none before 1970, and nobody one far away."""
+    return time.localtime(min(max(when, 0), 3e10))
 
 
 def duration(seconds: float) -> str:
