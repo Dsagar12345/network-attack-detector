@@ -21,6 +21,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any, BinaryIO, cast
 
+import numpy as np
 from numpy.typing import NDArray
 
 from .alerts import KINDS, Alert, Alerts
@@ -66,7 +67,6 @@ class Detector:
                 if alert.raised is None:
                     alert.raised = self.meter.now
                     new.append(alert)
-                alert.latest = numbers[i]
                 self.changed[id(alert)] = alert
         self.alerts.forget(self.meter.now)
         unsure = (scores > UNSURE) & ~suspicious
@@ -94,6 +94,7 @@ class Detector:
     def row(self, alert: Alert) -> dict[str, Any]:
         """What the database keeps of an alert. If there are several addresses or ports, it is the most common one."""
         port = alert.ports.most_common(1)[0][0]
+        some = np.array([numbers for _, numbers, _ in alert.items[-20:]])
         return {
             "kind": alert.kind,
             "source": alert.sources.most_common(1)[0][0],
@@ -105,7 +106,7 @@ class Detector:
             "connections": alert.count,
             "score": sum(score for *_, score in alert.items) / len(alert.items),
             "detail": alert.detail(),
-            "reasons": json.dumps(self.model.reasons(alert.latest, None if alert.kind == "scan" else port)),
+            "reasons": json.dumps(self.model.reasons(some, None if alert.kind == "scan" else port)),
         }
 
 

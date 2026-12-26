@@ -1,0 +1,8 @@
+{
+ "0-ordinary-day": {"alerts": [], "from_to": []},
+ "1-port-scan": {"alerts": ["scan"], "from_to": ["10.20.0.30", "10.20.0.10"]},
+ "2-attack-on-the-website": {"alerts": ["web"], "from_to": ["10.20.0.30", "10.20.0.10"]},
+ "3-password-guessing": {"alerts": ["guessing"], "from_to": ["10.20.0.30", "10.20.0.10"]},
+ "4-remote-control": {"alerts": ["control"], "from_to": ["10.20.0.10", "10.20.0.30"]},
+ "5-denial-of-service": {"alerts": ["dos"], "from_to": ["10.20.0.30", "10.20.0.10"]}
+}

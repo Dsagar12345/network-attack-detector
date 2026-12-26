@@ -87,10 +87,9 @@ class Alert:
     ports: Counter[int] = field(default_factory=Counter)
     silent: int = 0  # so many of them got no data back
     sent: int = 0  # packets with data, which is about the number of requests
-    raised: float | None = None  # these four are for the database
+    raised: float | None = None  # these three are for the database
     id: int | None = None
     saved: int = 0
-    latest: Any = None
 
     KEEP: ClassVar[int] = 200
 

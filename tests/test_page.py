@@ -25,7 +25,17 @@ ROW = {
     "reasons": json.dumps(
         {
             "port": 22,
-            "numbers": [{"name": "calls in a row", "value": 4321, "usual": 3, "rarely above": 40, "less": 0.2}],
+            "score": 0.93,
+            "reasons": [
+                {
+                    "group": "How the caller used this service",
+                    "score without": 0.4,
+                    "name": "calls in a row",
+                    "value": 4321,
+                    "usual": 3,
+                    "rarely above": 40,
+                }
+            ],
         }
     ),
 }

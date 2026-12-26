@@ -95,6 +95,7 @@ dt { color: var(--quiet); }
 .reasons th, .reasons td { padding: 0.45rem 2.25rem 0.45rem 0; border-bottom: 1px solid var(--line); }
 .reasons tbody th { color: inherit; }
 .reasons td, .reasons th:not(:first-child) { text-align: right; }
+.reasons td.example, .reasons th:nth-child(3) { text-align: left; }
 .connections { width: 100%; min-width: 46rem; }
 .connections th, .connections td { padding: 0.4rem 1.25rem 0.4rem 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 

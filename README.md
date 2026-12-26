@@ -13,6 +13,15 @@ It is the counterpart to my [Active Directory lab](https://github.com/Dsagar1234
 ## Results
 
 <!-- results -->
+| Attack | Caught | Alert after | What the alert said |
+| --- | --- | ---: | --- |
+| 1. Port scan | yes | 2 s | 10.20.0.30 tried 10,000 ports of 10.20.0.10 in less than a second. 10,000 of 10,000 calls got no data back. |
+| 2. Attack on the website | yes | 1 s | 10.20.0.30 sent about 4,615 requests to port 80 (web) of 10.20.0.10 in less than a second, over 57 connections. |
+| 3. Password guessing | yes | 20 s | 10.20.0.30 called port 22 (SSH) of 10.20.0.10 13 times in 54 s. |
+| 4. Remote control | yes | 13 s | 10.20.0.10 keeps calling 10.20.0.30, port 8000: 25 times in 2 min. |
+| 5. Denial of service | yes | 23 s | 10.20.0.30 called port 80 (web) of 10.20.0.10 1,017 times in 91 s. 542 of these calls got no data back. |
+
+The ordinary work at the office raised no alerts. In total, the sensor saw 12,151 connections (62,413 packets, 158 MB). Measured on 26 December 2026.
 <!-- end results -->
 
 "Alert after" counts from the start of the attack. The lab's attacks weren't in the training. The model learned from other tools or other settings, in other networks.

@@ -30,11 +30,11 @@ CONNECTION = [
     "bytes from source",
     "bytes from target",
     "packet size from source",
-    "varies, from source",
-    "largest from source",
+    "packet size varies, from source",
+    "largest packet from source",
     "packet size from target",
-    "varies, from target",
-    "largest from target",
+    "packet size varies, from target",
+    "largest packet from target",
     "gap between packets",
     "gap varies",
     "longest gap",
@@ -51,7 +51,7 @@ AROUND = [
     "computers called",
     "callers of this service",
     "all calls to this service",
-    "still open",
+    "calls still open",
     "share without answer",
     "calls in a row",
     "how regular",
@@ -59,6 +59,21 @@ AROUND = [
     "same as the calls before",
 ]
 NAMES = CONNECTION + AROUND
+GROUPS = {  # numbers that belong together, for explaining an alert to a person
+    "How the call went": CONNECTION[3:8],
+    "How much was said": CONNECTION[9:21],
+    "Timing": [CONNECTION[8], *CONNECTION[21:]],
+    "How the caller used this service": [
+        "calls to this service",
+        "calls still open",
+        "calls in a row",
+        "how regular",
+        "gap between calls",
+        "same as the calls before",
+    ],
+    "What else the caller did": ["services called", "computers called", "share without answer"],
+    "How busy the service is": ["callers of this service", "all calls to this service"],
+}
 
 
 def describe(connections: list[Connection]) -> NDArray[np.float32]:

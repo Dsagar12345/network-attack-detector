@@ -114,7 +114,8 @@ def usual(harmless, ports):
 
     services = {str(port): harmless[ports == port] for port in SERVICES}
     enough = {port: rows for port, rows in services.items() if len(rows) >= 300}
-    return {port: middle_and_most(rows) for port, rows in (enough | {"all": harmless}).items()}
+    tcp = harmless[harmless[:, NAMES.index("is TCP")] > 0]
+    return {port: middle_and_most(rows) for port, rows in (enough | {"all": tcp}).items()}
 
 
 def main():

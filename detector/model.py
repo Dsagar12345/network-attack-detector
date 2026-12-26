@@ -13,10 +13,9 @@ os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 import onnxruntime
 
 from .connections import Connection
-from .features import NAMES, describe
+from .features import GROUPS, NAMES, describe
 
 FOLDER = pathlib.Path(__file__).parent.parent / "model"
-OBVIOUS = "is TCP", "is UDP", "beginning seen"  # true, but they explain nothing to a person
 UNSURE = 0.3  # Harmless connections usually get a score near 0. From here on, the model isn't sure any more.
 
 
@@ -46,29 +45,36 @@ class Model:
         kinds = [self.families[1 + kind] for kind in sure[:, 1:].argmax(1)] if len(sure) else []
         return numbers, 1 - sure[:, 0], kinds
 
-    def reasons(self, numbers: NDArray[np.float32], port: int | None = None, most: int = 4) -> dict[str, Any]:
-        """Which numbers made this connection suspicious?
+    def reasons(self, numbers: NDArray[np.float32], port: int | None = None, most: int = 3) -> dict[str, Any]:
+        """What made these connections suspicious?
 
-        Puts the usual value in place of each number, one at a time, and sees how much less suspicious
-        the connection looks then. What is usual depends on the service, so if the model knows enough
-        harmless connections to this port, it compares with those.
+        Many of the numbers belong together, so this changes one group of them at a time to what is
+        usual, and sees how suspicious the connections look then. What is usual depends on the service.
+        If the model knows enough harmless connections to this port, it compares with those. From each
+        group, it shows the number that is the least usual.
         """
         service = str(port) if str(port) in self.card["usual"] else "all"
-        usual = np.array([self.card["usual"][service][name] for name in NAMES], np.float32)
-        changed = np.repeat(numbers[None], len(NAMES) + 1, 0)
-        changed[np.arange(len(NAMES)), np.arange(len(NAMES))] = usual[:, 0]
-        score = 1 - self.ask(changed)[:, 0]
-        less = score[-1] - score[:-1]
-        less[[NAMES.index(name) for name in OBVIOUS]] = 0
-        found = [
-            {
-                "name": NAMES[i],
-                "value": float(numbers[i]),
-                "usual": float(usual[i, 0]),
-                "rarely above": float(usual[i, 1]),
-                "less": float(less[i]),
-            }
-            for i in np.argsort(-less)[:most]
-            if less[i] > 0.005
-        ]
-        return {"port": int(service) if service != "all" else None, "numbers": found}
+        usual, rarely_above = np.array([self.card["usual"][service][name] for name in NAMES], np.float32).T
+        here = np.median(numbers, 0)
+        beyond = (here - usual) / np.maximum(rarely_above - usual, 1e-3)
+        unusual = np.where(here > rarely_above, 100 + beyond, np.abs(np.log((here + 1) / (usual + 1))))
+        score = float((1 - self.ask(numbers)[:, 0]).mean())
+        found: list[dict[str, Any]] = []
+        for group, names in GROUPS.items():
+            columns = [NAMES.index(name) for name in names]
+            changed = numbers.copy()
+            changed[:, columns] = usual[columns]
+            i = max(columns, key=lambda column: unusual[column])
+            found.append(
+                {
+                    "group": group,
+                    "score without": float((1 - self.ask(changed)[:, 0]).mean()),
+                    "name": NAMES[i],
+                    "value": float(here[i]),
+                    "usual": float(usual[i]),
+                    "rarely above": float(rarely_above[i]),
+                }
+            )
+        found.sort(key=lambda reason: reason["score without"])
+        reasons = [reason for reason in found[:most] if reason["score without"] < score - 0.03]
+        return {"port": int(service) if service != "all" else None, "score": score, "reasons": reasons}

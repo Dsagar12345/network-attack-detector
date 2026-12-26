@@ -14,17 +14,19 @@
   {% if ordinary %}<figure><figcaption>For comparison: {{ ordinary.about }}</figcaption>{{ drawing(ordinary.connections, 10, 26) }}</figure>{% endif %}
 </div>
 
-{% if alert.reasons.numbers %}
+{% if alert.reasons.reasons %}
 <h2>Why the model was suspicious</h2>
-<p>These numbers counted most. On average, the model gave these connections a score of {{ "%.2f" | format(alert.score) }}. An alert needs {{ sensor.threshold }}. "Usual" is what harmless connections {% if alert.reasons.port %}to port {{ alert.reasons.port }} {% endif %}had in the training.</p>
+<p>It gave these connections a score of {{ "%.2f" | format(alert.reasons.score) }}, and an alert needs {{ sensor.threshold }}. Each of these made the score higher. "Usual" means harmless connections {% if alert.reasons.port %}to port {{ alert.reasons.port }} {% endif %}in the training.</p>
+<div class="wide">
 <table class="reasons">
-  <thead><tr><th scope="col">Number</th><th scope="col">Here</th><th scope="col">Usual</th><th scope="col">Rarely above</th></tr></thead>
+  <thead><tr><th scope="col"></th><th scope="col">Score without it</th><th scope="col">For example</th><th scope="col">Here</th><th scope="col">Usual</th><th scope="col">Rarely above</th></tr></thead>
   <tbody>
-  {% for reason in alert.reasons.numbers %}
-  <tr><th scope="row">{{ reason.name | capitalize }}</th><td><strong>{{ number(reason.value) }}</strong></td><td>{{ number(reason.usual) }}</td><td>{{ number(reason["rarely above"]) }}</td></tr>
+  {% for reason in alert.reasons.reasons %}
+  <tr><th scope="row">{{ reason.group }}</th><td>{{ "%.2f" | format(reason["score without"]) }}</td><td class="example">{{ reason.name | capitalize }}</td><td><strong>{{ number(reason.value) }}</strong></td><td>{{ number(reason.usual) }}</td><td>{{ number(reason["rarely above"]) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endif %}
 
 <h2>The connections</h2>

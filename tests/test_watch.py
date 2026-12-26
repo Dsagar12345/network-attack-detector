@@ -157,8 +157,10 @@ def test_nobody_is_called(tmp_path):
 def test_reasons_are_plausible(sensor):
     sensor.recording(pcap(scan(1000.0)))
     (alert,) = sensor.store.alerts()
-    reasons = alert["reasons"]["numbers"]
-    assert reasons and all(reason["name"] in NAMES and reason["less"] > 0 for reason in reasons)
+    assert alert["reasons"]["score"] > 0.7 and alert["reasons"]["port"] is None, "a scan isn't about one service"
+    reasons = {reason["group"]: reason for reason in alert["reasons"]["reasons"]}
+    assert all(reason["score without"] < alert["reasons"]["score"] for reason in reasons.values())
+    assert reasons["What else the caller did"]["value"] > reasons["What else the caller did"]["rarely above"]
 
 
 def test_unsure(sensor):
