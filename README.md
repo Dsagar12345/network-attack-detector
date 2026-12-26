@@ -60,7 +60,7 @@ Other programs get the alerts from `/api/alerts`. `/metrics` is for Prometheus, 
 
 | Test | Result |
 | --- | --- |
-| Does every rule notice its own attack? | Yes, all 513. The 44 others notice that an attack has worked |
+| Does every rule notice its own attack? | Yes, all 513. 44 more notice that an attack has worked |
 | 1,040,240 harmless requests to 692 websites | No alert |
 | 24 hours of harmless traffic from Prague, with 53,000 rules | No alert. The real Suricata raised 3,935 with the same rules |
 | Recordings of 42 computers with real malware | Every attack that the real Suricata found with the same rules was found here too |
@@ -97,6 +97,7 @@ None of them is good enough for a network that it doesn't know, because a third 
 - **Rules and models see different things.** The first version had only the model. I let it watch while somebody looked for known weaknesses, one request after the other, and it noticed nothing. Suricata has only rules, and it missed the denial of service, because every single visit was harmless. So this detector has both now.
 - **The answer says more than the question.** Every server on the internet gets attacks on known weaknesses all day long, and almost all of them fail. A detector that reports them all the same way is soon ignored. This one reads what the server answered, and only an attack that worked is urgent.
 - **A rule needs harmless requests even more than attacks.** All my rules noticed their attacks from the beginning. But four of them also raised alerts about ordinary websites, and I only found that with a million harmless requests.
+- **A detector is a target too.** When everything worked, I attacked the detector itself. 20 connections that sent a few bytes every second were enough to keep it busy, and 2 MB of garbage in tiny packets blinded it for nine seconds. Now it copes with [every trick that I know](docs/rules.md#somebody-who-knows-this-detector), and tests repeat them after every change.
 - **The model's program called home.** ONNX Runtime, which runs the model, [sends usage data to Microsoft](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) by default. A sensor that watches a private network shouldn't call anybody. So this is off, and a test checks it.
 
 ## Run it
@@ -126,7 +127,7 @@ docker compose exec office report
 
 `normal-day` is ordinary work, which must not raise an alert. `report` compares the attacks with the alerts and updates the table above.
 
-- `docker compose run --rm update` gets the free rules of the community, about 53,000 of them. The sensor starts to use them within a minute. It needs 1 GB of memory then.
+- `docker compose run --rm update` gets the free rules of the community, about 53,000 of them. The sensor starts to use them within a minute. It needs about 450 MB of memory then.
 - `docker compose stop` stops the lab, and `start-lab.cmd` starts it again.
 - `docker compose down -v` deletes the lab and its alerts.
 
@@ -169,7 +170,7 @@ Only watch networks that are yours, or where you have permission. The rules read
 | [tests](tests) | Recordings of the lab, and what the detector should say about them |
 | [docs](docs) | [The kinds of attack](docs/attacks.md), [the rules](docs/rules.md), [the model](docs/model.md), [what the research says](docs/research.md) and [how it was made](docs/how-it-was-made.md) |
 
-To run the tests: `pip install -r requirements.txt`, then `pip install -r requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, also with a real Suricata next to them. Once a week, it starts the whole lab and runs all six attacks.
+To run the tests: `pip install -r requirements.txt`, then `pip install -r requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, also with a real Suricata next to them. Once a week, it starts the whole lab and runs all six attacks, and looks for packages with known weaknesses.
 
 ## Limits
 

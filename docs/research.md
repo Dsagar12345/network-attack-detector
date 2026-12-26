@@ -35,6 +35,8 @@ The rules and the model are in the detector now. Records and habits come next. T
 | Somebody copies the company's files | A computer sends far more than it did before, to an address that is new | [Marchetti and others](https://doi.org/10.1016/j.comnet.2016.05.018), 2016 |
 | The attacker moves from one computer to the next | Sign-ins that this person never made before | [Hopper](https://arxiv.org/abs/2105.13442), 2021 |
 
+Attackers know all of these ways, too. In 1998, [Ptacek and Newsham](https://apps.dtic.mil/sti/citations/ADA391565) described how to hide from a detector, for example by sending two versions of the same words. Their tricks still work against careless ones. So [they are among the tests](rules.md#somebody-who-knows-this-detector).
+
 Two older papers warn about machine learning in this field, and the first version already followed them. [Sommer and Paxson](https://doi.org/10.1109/SP.2010.25) wrote in 2010 why models that work in the laboratory fail in real networks. [Arp and others](https://arxiv.org/abs/2010.09470) list the ten mistakes that make results look too good. That is why the model was tested in networks that it had never seen.
 
 ## From a weakness to a rule

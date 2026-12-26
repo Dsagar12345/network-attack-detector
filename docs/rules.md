@@ -24,7 +24,7 @@ It is written in the language of [Suricata](https://suricata.io), the best-known
 | Rules | How many | What they notice |
 | --- | ---: | --- |
 | [known-exploited.rules](../rules/known-exploited.rules) | 543 | Attacks on 456 weaknesses that attackers really use |
-| [loot.rules](../rules/loot.rules) | 14 | Answers that a server only gives if an attack has worked, like its list of users |
+| [loot.rules](../rules/loot.rules) | 15 | Answers that a server only gives if an attack has worked, like its list of users. One is about [hiding](#somebody-who-knows-this-detector) |
 | The community's rules, if you want them | about 53,000 | Malware, bad addresses and many more weaknesses. They are free, from [Emerging Threats](https://rules.emergingthreats.net/open/) |
 
 `docker compose run --rm update` gets the community's rules. Run it every day, because new ones come every day. The sensor notices them within a minute and doesn't have to stop for that. They aren't in this repo, because they aren't mine.
@@ -88,6 +88,24 @@ This is what both have, and what is missing here:
 The real Suricata also reads my rules. It raises the same alerts for all attacks except one, whose request is too long for it. [A test](../tests/test_suricata.py) on GitHub checks that with a real Suricata.
 
 **Do they work in the lab?** Attack 6 tries five weaknesses on the lab's website, which has none of them. Then it finds an Apache from 2021 that somebody forgot, and there, one of them works. The alert says which one.
+
+## Somebody who knows this detector
+
+A detector reads what attackers send, so it is a target itself. In 1998, [Ptacek and Newsham](https://apps.dtic.mil/sti/citations/ADA391565) showed how to hide from one, and how to stop one. After everything else worked, I tried their tricks and some others on my detector.
+
+| Trick | What happens now |
+| --- | --- |
+| Send one letter in each packet, or the packets in any order, or each packet in pieces | It puts everything together again |
+| Send two versions of the same words, one for the detector and one for the server | It reads both |
+| Write somebody else's address on the packets, so that an innocent computer is blamed | It ignores them, because whoever does that can't know what the server has answered |
+| Make up thousands of attackers, so that nobody finds the real one | The first ten get their own alerts, and the others share one. If an attack works, that alert becomes urgent |
+| Open many connections and send only a few bytes a second | It reads every byte only once |
+| Begin thousands of long messages and never end them | It forgets the longest ones, so short ones are still read |
+| Find words that take one of the rules very long | After five times, this rule gets a break of an hour |
+
+The last four were real problems at first. 20 connections that sent a few bytes a second kept the detector busy for seven seconds. And 2 MB of garbage in tiny packets blinded it for nine seconds. [These tests](../tests/test_hiding.py) repeat all of it after every change. I also damaged 11 million packets at random, and none of them made it stop.
+
+It can still be blinded by somebody who sends more than it can read. The page says so, because it shows how many packets were lost.
 
 ## Which weaknesses are covered
 

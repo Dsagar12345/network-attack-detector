@@ -544,6 +544,98 @@
    "unsure": 5196,
    "false alerts": 1
   },
+  "days": {
+   "2017 Monday": {
+    "connections": 129519,
+    "suspicious": 0,
+    "unsure": 27,
+    "false alerts": 0
+   },
+   "2017 Tuesday": {
+    "connections": 109256,
+    "suspicious": 0,
+    "unsure": 28,
+    "false alerts": 0
+   },
+   "2017 Wednesday": {
+    "connections": 110628,
+    "suspicious": 0,
+    "unsure": 28,
+    "false alerts": 0
+   },
+   "2017 Thursday": {
+    "connections": 96189,
+    "suspicious": 0,
+    "unsure": 13,
+    "false alerts": 0
+   },
+   "2017 Friday": {
+    "connections": 91427,
+    "suspicious": 0,
+    "unsure": 48,
+    "false alerts": 0
+   },
+   "2018 Wednesday-14-02-2018": {
+    "connections": 162892,
+    "suspicious": 0,
+    "unsure": 14,
+    "false alerts": 0
+   },
+   "2018 Thursday-15-02-2018": {
+    "connections": 154520,
+    "suspicious": 0,
+    "unsure": 4,
+    "false alerts": 0
+   },
+   "2018 Friday-16-02-2018": {
+    "connections": 120206,
+    "suspicious": 0,
+    "unsure": 13,
+    "false alerts": 0
+   },
+   "2018 Wednesday-21-02-2018": {
+    "connections": 134912,
+    "suspicious": 0,
+    "unsure": 4,
+    "false alerts": 0
+   },
+   "2018 Thursday-22-02-2018": {
+    "connections": 129492,
+    "suspicious": 0,
+    "unsure": 151,
+    "false alerts": 0
+   },
+   "2018 Friday-23-02-2018": {
+    "connections": 147302,
+    "suspicious": 1,
+    "unsure": 19,
+    "false alerts": 0
+   },
+   "2018 Wednesday-28-02-2018": {
+    "connections": 90125,
+    "suspicious": 0,
+    "unsure": 62,
+    "false alerts": 0
+   },
+   "2018 Thursday-01-03-2018": {
+    "connections": 105871,
+    "suspicious": 0,
+    "unsure": 13,
+    "false alerts": 0
+   },
+   "2018 Friday-02-03-2018": {
+    "connections": 103548,
+    "suspicious": 4,
+    "unsure": 29,
+    "false alerts": 0
+   },
+   "own lab": {
+    "connections": 18465,
+    "suspicious": 3,
+    "unsure": 4743,
+    "false alerts": 1
+   }
+  },
   "prague": {
    "connections": 551149,
    "suspicious": 0,

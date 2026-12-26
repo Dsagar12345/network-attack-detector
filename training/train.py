@@ -51,44 +51,50 @@ def save(forest, to):
     onnx.save(graph, to)
 
 
-def test(folder, ask):
-    """What the model makes of the part of each day that it hasn't learned from.
+def test_day(folder, ask, network, name):
+    """What the model makes of the part of one day that it hasn't learned from.
 
     For each attack, this counts the connections that it had, those that were found, and those that
     were taken for the right kind, and it says whether there was an alert.
     """
-    harmless, attacks, strangers = collections.Counter(), {}, collections.Counter()
+    day, attacks = load(folder, network, name, exam=True), {}
+    kept = day.pop("test")
+    day = {key: column[kept] for key, column in day.items() if len(column) == len(kept)}
+    sure = ask(day["numbers"])
+    noticed, false = mark(day, watch(day, sure, THRESHOLD))
+    alerts = {attack for attack, after in noticed.items() if after is not None}
+    visits = {attack for attack in noticed if attack.startswith("stranger ")}
+    suspicious, right = 1 - sure[:, 0] > THRESHOLD, sure[:, 1:].argmax(1) + 1 == day["family"]
+    groups = group(day["attack"])
+    for attack in np.unique(groups[day["family"] > 0]).tolist():
+        rows = (groups == attack) & (day["family"] > 0)
+        attacks[f"{network} {name}: {attack}"] = {
+            "kind": FAMILIES[day["family"][rows][0]],
+            "connections": int(rows.sum()),
+            "found": int(suspicious[rows].sum()),
+            "right kind": int((suspicious & right)[rows].sum()),
+            "alert": bool(alerts & visits) if attack == "strangers" else attack in alerts,
+        }
+    return count_harmless(day, sure, false), attacks, visits, len(alerts & visits)
+
+
+def test(folder, ask):
+    """The same for all days."""
+    harmless, attacks, strangers, days = collections.Counter(), {}, collections.Counter(), {}
     addresses = set()
     for network in DAYS:
         for name in DAYS[network]:
-            day = load(folder, network, name, exam=True)
-            kept = day.pop("test")
-            day = {key: column[kept] for key, column in day.items() if len(column) == len(kept)}
-            sure = ask(day["numbers"])
-            noticed, false = mark(day, watch(day, sure, THRESHOLD))
-            harmless.update(count_harmless(day, sure, false))
-
-            alerts = {attack for attack, after in noticed.items() if after is not None}
-            visits = {attack for attack in noticed if attack.startswith("stranger ")}
+            days[f"{network} {name}"], some, visits, noticed = test_day(folder, ask, network, name)
+            harmless.update(days[f"{network} {name}"])
+            attacks |= some
             addresses |= visits
-            strangers.update({"visits": len(visits), "noticed": len(alerts & visits)})
-
-            suspicious, right = 1 - sure[:, 0] > THRESHOLD, sure[:, 1:].argmax(1) + 1 == day["family"]
-            groups = group(day["attack"])
-            for attack in np.unique(groups[day["family"] > 0]).tolist():
-                rows = (groups == attack) & (day["family"] > 0)
-                attacks[f"{network} {name}: {attack}"] = {
-                    "kind": FAMILIES[day["family"][rows][0]],
-                    "connections": int(rows.sum()),
-                    "found": int(suspicious[rows].sum()),
-                    "right kind": int((suspicious & right)[rows].sum()),
-                    "alert": bool(alerts & visits) if attack == "strangers" else attack in alerts,
-                }
+            strangers.update({"visits": len(visits), "noticed": noticed})
     day = load(folder, *PRAGUE)
     sure = ask(day["numbers"])
     _, false = mark(day, watch(day, sure, THRESHOLD))
     return {
         "harmless": dict(harmless),
+        "days": days,
         "prague": count_harmless(day, sure, false),
         "strangers": {"addresses": len(addresses), **strangers},
         "attacks": attacks,
