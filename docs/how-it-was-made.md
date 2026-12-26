@@ -39,7 +39,7 @@ The reason was in the training data. Nobody in the recordings of 2017 and 2018 v
 
 So I built [a third network](../training/lab) and recorded it. 90 people visit two servers, there are programs that are as regular as a bot or as fast as an attack, and attackers use 59 different commands. Four new numbers count how often a computer called the same service in the last ten minutes, and how regularly. After that, the detector caught all five.
 
-I recorded this network twice. In Docker, an answer takes a tenth of a millisecond, and in reality it takes a hundred times longer. In the second recording, a small program holds back everything that people, bots and attackers send, as if they were up to 300 milliseconds away.
+In Docker, an answer takes a tenth of a millisecond, and over the internet it takes a few hundred times longer. So a small program holds back what the visitors, bots and attackers send, as if they were up to 300 milliseconds away. Every few minutes, they move closer or away again.
 
 ## A quiet day that wasn't
 
@@ -47,6 +47,10 @@ All five attacks raised an alert now, and the ordinary day didn't. But then I lo
 
 - **The office was alone.** In my training network, at least nine computers called each service at the same time. In the lab, only the office uses the website, and the model had never seen a harmless computer that is alone with a server. Now it also learns from each computer as if there were no others.
 - **Only the attackers were brief.** All my harmless visitors sent questions of about 150 bytes, because they used the same library, and only the attack tools sent shorter ones. So the model learned that a short question is an attack. Real browsers send 300 to 1,000 bytes, and small programs less than 100. I gave the visitors both and recorded the network again.
+
+The office looked normal after that. But now the remote control went unnoticed, and that was my mistake too. My bots had been too busy. They sent something else in every call, while real bots have nothing to do most of the time, so that every call looks like the one before. The model had learned that whoever repeats himself is harmless. So I gave the bots less to do and recorded it once more.
+
+One thing stays ambiguous. If a program makes the same small call every ten seconds, to a service that nobody else uses, it may be monitoring or a bot. On the network, there is no difference. So this may raise an alert, and a person has to find out what it is. When they say on the page that it is harmless, the detector remembers it.
 
 This is why the page shows how often the model is unsure. Of everything that I tried, it is the clearest warning that a network is too different from the training. Before that, the page compared the 41 numbers one by one, with an index that banks use. But it said about every network that 37 of them are different, so it was no help.
 

@@ -8,321 +8,553 @@
   "onnx": "1.24.0"
  },
  "on": {
-  "harmless": 1315476,
-  "scan": 189378,
-  "guessing": 214084,
-  "dos": 472349,
-  "web": 35053,
-  "control": 34687
+  "harmless": 1212804,
+  "scan": 152657,
+  "guessing": 212347,
+  "dos": 392091,
+  "web": 12673,
+  "control": 29941
  },
- "sha256": "f1506838b9bdf92ce0b5453a845245d27f1317a6452b056899cc520df6a6f566",
- "families": [
-  "harmless",
-  "scan",
-  "guessing",
-  "dos",
-  "web",
-  "control"
- ],
+ "sha256": "f4b7067f0669d0db92123b190fb7f386582e3d35e846e97a726bc472cadc5e87",
+ "families": [ "harmless", "scan", "guessing", "dos", "web", "control" ],
  "threshold": 0.7,
- "numbers": [
-  "is TCP",
-  "is UDP",
-  "beginning seen",
-  "call accepted",
-  "source said goodbye",
-  "target said goodbye",
-  "source hung up",
-  "target hung up",
-  "seconds",
-  "packets from source",
-  "packets from target",
-  "data packets from source",
-  "data packets from target",
-  "bytes from source",
-  "bytes from target",
-  "packet size from source",
-  "varies, from source",
-  "largest from source",
-  "packet size from target",
-  "varies, from target",
-  "largest from target",
-  "gap between packets",
-  "gap varies",
-  "longest gap",
-  "gap at source",
-  "gap at source varies",
-  "longest gap at source",
-  "gap at target",
-  "gap at target varies",
-  "longest gap at target",
-  "calls to this service",
-  "services called",
-  "computers called",
-  "callers of this service",
-  "all calls to this service",
-  "still open",
-  "share without answer",
-  "calls in a row",
-  "how regular",
-  "gap between calls",
-  "same as the calls before"
- ],
+ "numbers": [ "is TCP", "is UDP", "beginning seen", "call accepted", "source said goodbye", "target said goodbye", "source hung up", "target hung up", "seconds", "packets from source", "packets from target", "data packets from source", "data packets from target", "bytes from source", "bytes from target", "packet size from source", "varies, from source", "largest from source", "packet size from target", "varies, from target", "largest from target", "gap between packets", "gap varies", "longest gap", "gap at source", "gap at source varies", "longest gap at source", "gap at target", "gap at target varies", "longest gap at target", "calls to this service", "services called", "computers called", "callers of this service", "all calls to this service", "still open", "share without answer", "calls in a row", "how regular", "gap between calls", "same as the calls before" ],
  "usual": {
-  "is TCP": [
-   0.0,
-   1.0,
-   1.0
-  ],
-  "is UDP": [
-   0.0,
-   0.0,
-   1.0
-  ],
-  "beginning seen": [
-   0.0,
-   0.0,
-   1.0
-  ],
-  "call accepted": [
-   0.0,
-   0.0,
-   1.0
-  ],
-  "source said goodbye": [
-   0.0,
-   0.0,
-   1.0
-  ],
-  "target said goodbye": [
-   0.0,
-   0.0,
-   1.0
-  ],
-  "source hung up": [
-   0.0,
-   0.0,
-   0.0
-  ],
-  "target hung up": [
-   0.0,
-   0.0,
-   0.0
-  ],
-  "seconds": [
-   0.000162,
-   0.047505,
-   51.88114
-  ],
-  "packets from source": [
-   1.0,
-   3.0,
-   36.0
-  ],
-  "packets from target": [
-   1.0,
-   2.0,
-   111.0
-  ],
-  "data packets from source": [
-   1.0,
-   1.0,
-   8.0
-  ],
-  "data packets from target": [
-   0.0,
-   1.0,
-   106.0
-  ],
-  "bytes from source": [
-   1.0,
-   68.0,
-   1996.0
-  ],
-  "bytes from target": [
-   0.0,
-   159.0,
-   149841.25
-  ],
-  "packet size from source": [
-   1.0,
-   51.0,
-   390.799988
-  ],
-  "varies, from source": [
-   0.0,
-   0.0,
-   533.535522
-  ],
-  "largest from source": [
-   1.0,
-   51.0,
-   1448.0
-  ],
-  "packet size from target": [
-   0.0,
-   139.0,
-   1412.705933
-  ],
-  "varies, from target": [
-   0.0,
-   0.0,
-   597.250854
-  ],
-  "largest from target": [
-   0.0,
-   140.0,
-   1460.0
-  ],
-  "gap between packets": [
-   7.1e-05,
-   0.016261,
-   3.163215
-  ],
-  "gap varies": [
-   0.0,
-   0.0002,
-   4.53966
-  ],
-  "longest gap": [
-   0.000158,
-   0.032189,
-   10.029041
-  ],
-  "gap at source": [
-   0.0,
-   0.000308,
-   6.281886
-  ],
-  "gap at source varies": [
-   0.0,
-   7.2e-05,
-   4.648537
-  ],
-  "longest gap at source": [
-   0.0,
-   0.000756,
-   10.109064
-  ],
-  "gap at target": [
-   0.0,
-   0.000144,
-   6.877133
-  ],
-  "gap at target varies": [
-   0.0,
-   0.0,
-   4.497032
-  ],
-  "longest gap at target": [
-   0.0,
-   0.000256,
-   10.109179
-  ],
-  "calls to this service": [
-   0.0,
-   55.0,
-   1386.0
-  ],
-  "services called": [
-   1.0,
-   15.0,
-   118.0
-  ],
-  "computers called": [
-   1.0,
-   14.0,
-   112.0
-  ],
-  "callers of this service": [
-   0.0,
-   1.0,
-   11.0
-  ],
-  "all calls to this service": [
-   0.0,
-   96.0,
-   1786.0
-  ],
-  "still open": [
-   1.0,
-   12.0,
-   214.0
-  ],
-  "share without answer": [
-   0.0,
-   0.032864,
-   0.423077
-  ],
-  "calls in a row": [
-   1.0,
-   747.0,
-   18615.25
-  ],
-  "how regular": [
-   0.0,
-   0.0,
-   0.44577
-  ],
-  "gap between calls": [
-   0.0,
-   0.385046,
-   63.28251
-  ],
-  "same as the calls before": [
-   0.0,
-   0.2,
-   0.861135
-  ]
+  "21": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 0.0 ],
+   "beginning seen": [ 1.0, 1.0 ],
+   "call accepted": [ 1.0, 1.0 ],
+   "source said goodbye": [ 1.0, 1.0 ],
+   "target said goodbye": [ 1.0, 1.0 ],
+   "source hung up": [ 0.0, 1.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 0.147142, 3.621955 ],
+   "packets from source": [ 11.0, 18.0 ],
+   "packets from target": [ 14.0, 17.0 ],
+   "data packets from source": [ 6.0, 6.0 ],
+   "data packets from target": [ 8.0, 9.0 ],
+   "bytes from source": [ 88.0, 88.0 ],
+   "bytes from target": [ 219.0, 234.0 ],
+   "packet size from source": [ 14.666667, 20.0 ],
+   "varies, from source": [ 12.982895, 12.982895 ],
+   "largest from source": [ 43.0, 43.0 ],
+   "packet size from target": [ 25.888889, 27.5 ],
+   "varies, from target": [ 10.652905, 11.145502 ],
+   "largest from target": [ 51.0, 52.0 ],
+   "gap between packets": [ 0.006003, 0.266168 ],
+   "gap varies": [ 0.017324, 0.804397 ],
+   "longest gap": [ 0.076545, 3.118499 ],
+   "gap at source": [ 0.014469, 0.57772 ],
+   "gap at source varies": [ 0.035183, 1.161192 ],
+   "longest gap at source": [ 0.118499, 3.20503 ],
+   "gap at target": [ 0.011165, 0.565344 ],
+   "gap at target varies": [ 0.022393, 1.113396 ],
+   "longest gap at target": [ 0.077513, 3.118499 ],
+   "calls to this service": [ 1.0, 6.0 ],
+   "services called": [ 6.0, 52.0 ],
+   "computers called": [ 3.0, 49.0 ],
+   "callers of this service": [ 2.0, 5.0 ],
+   "all calls to this service": [ 3.0, 71.0 ],
+   "still open": [ 1.0, 1.0 ],
+   "share without answer": [ 0.090909, 0.666667 ],
+   "calls in a row": [ 6.0, 79.05 ],
+   "how regular": [ 0.030329, 0.996099 ],
+   "gap between calls": [ 45.423939, 540.148987 ],
+   "same as the calls before": [ 0.5904, 1.0 ]
+  },
+  "22": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 0.0 ],
+   "beginning seen": [ 1.0, 1.0 ],
+   "call accepted": [ 1.0, 1.0 ],
+   "source said goodbye": [ 1.0, 1.0 ],
+   "target said goodbye": [ 1.0, 1.0 ],
+   "source hung up": [ 0.0, 1.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 1.303116, 4.057284 ],
+   "packets from source": [ 21.0, 32.0 ],
+   "packets from target": [ 23.0, 71.0 ],
+   "data packets from source": [ 13.0, 15.0 ],
+   "data packets from target": [ 12.0, 64.0 ],
+   "bytes from source": [ 1400.0, 3781.0 ],
+   "bytes from target": [ 3477.0, 67101.0 ],
+   "packet size from source": [ 107.0, 308.076935 ],
+   "varies, from source": [ 113.977081, 456.751709 ],
+   "largest from source": [ 456.0, 1448.0 ],
+   "packet size from target": [ 276.416656, 1089.616699 ],
+   "varies, from target": [ 365.97937, 533.190857 ],
+   "largest from target": [ 976.0, 1460.0 ],
+   "gap between packets": [ 0.028255, 0.117695 ],
+   "gap varies": [ 0.137546, 0.535677 ],
+   "longest gap": [ 0.952998, 3.092122 ],
+   "gap at source": [ 0.058444, 0.236571 ],
+   "gap at source varies": [ 0.204055, 0.780555 ],
+   "longest gap at source": [ 0.995907, 3.13551 ],
+   "gap at target": [ 0.056939, 0.219853 ],
+   "gap at target varies": [ 0.189815, 0.74211 ],
+   "longest gap at target": [ 0.953187, 3.092122 ],
+   "calls to this service": [ 2.0, 9.0 ],
+   "services called": [ 4.0, 41.0 ],
+   "computers called": [ 2.0, 39.0 ],
+   "callers of this service": [ 3.0, 6.0 ],
+   "all calls to this service": [ 6.0, 50.0 ],
+   "still open": [ 1.0, 2.0 ],
+   "share without answer": [ 0.04375, 0.555556 ],
+   "calls in a row": [ 16.0, 90.0 ],
+   "how regular": [ 0.0, 0.9732 ],
+   "gap between calls": [ 51.108936, 219.967682 ],
+   "same as the calls before": [ 0.742436, 1.0 ]
+  },
+  "53": {
+   "is TCP": [ 0.0, 0.0 ],
+   "is UDP": [ 1.0, 1.0 ],
+   "beginning seen": [ 0.0, 0.0 ],
+   "call accepted": [ 0.0, 0.0 ],
+   "source said goodbye": [ 0.0, 0.0 ],
+   "target said goodbye": [ 0.0, 0.0 ],
+   "source hung up": [ 0.0, 0.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 0.017068, 0.197683 ],
+   "packets from source": [ 1.0, 2.0 ],
+   "packets from target": [ 1.0, 2.0 ],
+   "data packets from source": [ 1.0, 2.0 ],
+   "data packets from target": [ 1.0, 2.0 ],
+   "bytes from source": [ 42.0, 84.0 ],
+   "bytes from target": [ 103.0, 248.0 ],
+   "packet size from source": [ 41.0, 61.0 ],
+   "varies, from source": [ 0.0, 0.0 ],
+   "largest from source": [ 41.0, 62.0 ],
+   "packet size from target": [ 101.0, 210.0 ],
+   "varies, from target": [ 0.0, 0.0 ],
+   "largest from target": [ 101.0, 211.0 ],
+   "gap between packets": [ 0.011526, 0.159846 ],
+   "gap varies": [ 0.0, 0.023698 ],
+   "longest gap": [ 0.015559, 0.18664 ],
+   "gap at source": [ 0.0, 0.038136 ],
+   "gap at source varies": [ 0.0, 0.0 ],
+   "longest gap at source": [ 0.0, 0.038202 ],
+   "gap at target": [ 0.0, 0.000383 ],
+   "gap at target varies": [ 0.0, 0.0 ],
+   "longest gap at target": [ 0.0, 0.000384 ],
+   "calls to this service": [ 147.0, 548.0 ],
+   "services called": [ 27.0, 140.0 ],
+   "computers called": [ 26.0, 129.0 ],
+   "callers of this service": [ 1.0, 9.0 ],
+   "all calls to this service": [ 225.0, 919.0 ],
+   "still open": [ 59.0, 327.0 ],
+   "share without answer": [ 0.041322, 0.285714 ],
+   "calls in a row": [ 2930.0, 34634.0 ],
+   "how regular": [ 0.0, 0.111976 ],
+   "gap between calls": [ 0.725692, 5.509626 ],
+   "same as the calls before": [ 0.245618, 0.679753 ]
+  },
+  "80": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 0.0 ],
+   "beginning seen": [ 1.0, 1.0 ],
+   "call accepted": [ 1.0, 1.0 ],
+   "source said goodbye": [ 1.0, 1.0 ],
+   "target said goodbye": [ 1.0, 1.0 ],
+   "source hung up": [ 0.0, 0.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 5.555478, 55.522425 ],
+   "packets from source": [ 7.0, 73.0 ],
+   "packets from target": [ 6.0, 167.0 ],
+   "data packets from source": [ 1.0, 8.0 ],
+   "data packets from target": [ 1.0, 163.0 ],
+   "bytes from source": [ 288.0, 2778.45 ],
+   "bytes from target": [ 488.0, 235640.0 ],
+   "packet size from source": [ 148.0, 794.0 ],
+   "varies, from source": [ 0.0, 214.5 ],
+   "largest from source": [ 287.0, 867.0 ],
+   "packet size from target": [ 488.0, 1440.993042 ],
+   "varies, from target": [ 0.0, 478.5 ],
+   "largest from target": [ 488.0, 1460.0 ],
+   "gap between packets": [ 0.623529, 3.960606 ],
+   "gap varies": [ 1.672537, 4.707238 ],
+   "longest gap": [ 5.231021, 10.203659 ],
+   "gap at source": [ 1.296359, 7.925605 ],
+   "gap at source varies": [ 2.121576, 4.876188 ],
+   "longest gap at source": [ 5.221254, 10.240015 ],
+   "gap at target": [ 1.340955, 9.235596 ],
+   "gap at target varies": [ 0.400271, 4.838469 ],
+   "longest gap at target": [ 5.262197, 10.240219 ],
+   "calls to this service": [ 3.0, 162.0 ],
+   "services called": [ 15.0, 128.0 ],
+   "computers called": [ 15.0, 117.0 ],
+   "callers of this service": [ 1.0, 14.0 ],
+   "all calls to this service": [ 3.0, 795.0 ],
+   "still open": [ 2.0, 25.0 ],
+   "share without answer": [ 0.083333, 0.583333 ],
+   "calls in a row": [ 10.0, 1730.0 ],
+   "how regular": [ 0.0, 0.282846 ],
+   "gap between calls": [ 0.534817, 85.907791 ],
+   "same as the calls before": [ 0.2, 0.870883 ]
+  },
+  "139": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 0.0 ],
+   "beginning seen": [ 1.0, 1.0 ],
+   "call accepted": [ 1.0, 1.0 ],
+   "source said goodbye": [ 1.0, 1.0 ],
+   "target said goodbye": [ 1.0, 1.0 ],
+   "source hung up": [ 0.0, 0.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 0.045084, 0.09647 ],
+   "packets from source": [ 26.0, 31.0 ],
+   "packets from target": [ 14.0, 19.0 ],
+   "data packets from source": [ 11.0, 11.0 ],
+   "data packets from target": [ 11.0, 16.0 ],
+   "bytes from source": [ 1244.0, 1244.0 ],
+   "bytes from target": [ 1582.0, 2208.0 ],
+   "packet size from source": [ 113.090912, 113.090912 ],
+   "varies, from source": [ 49.560715, 49.560715 ],
+   "largest from source": [ 194.0, 194.0 ],
+   "packet size from target": [ 131.698723, 149.209084 ],
+   "varies, from target": [ 123.269665, 142.111603 ],
+   "largest from target": [ 440.0, 440.0 ],
+   "gap between packets": [ 0.000951, 0.002296 ],
+   "gap varies": [ 0.003675, 0.007395 ],
+   "longest gap": [ 0.022496, 0.043689 ],
+   "gap at source": [ 0.001546, 0.003766 ],
+   "gap at source varies": [ 0.004607, 0.01163 ],
+   "longest gap at source": [ 0.022598, 0.056512 ],
+   "gap at target": [ 0.002614, 0.006258 ],
+   "gap at target varies": [ 0.005788, 0.011167 ],
+   "longest gap at target": [ 0.022617, 0.043931 ],
+   "calls to this service": [ 1.0, 1.0 ],
+   "services called": [ 9.0, 64.0 ],
+   "computers called": [ 7.0, 60.95 ],
+   "callers of this service": [ 1.0, 3.0 ],
+   "all calls to this service": [ 1.5, 3.0 ],
+   "still open": [ 1.0, 1.0 ],
+   "share without answer": [ 0.121404, 0.8 ],
+   "calls in a row": [ 38.0, 100.0 ],
+   "how regular": [ 0.991397, 0.999967 ],
+   "gap between calls": [ 180.133598, 300.049585 ],
+   "same as the calls before": [ 0.914101, 0.999989 ]
+  },
+  "443": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 0.0 ],
+   "beginning seen": [ 1.0, 1.0 ],
+   "call accepted": [ 1.0, 1.0 ],
+   "source said goodbye": [ 1.0, 1.0 ],
+   "target said goodbye": [ 1.0, 1.0 ],
+   "source hung up": [ 0.0, 1.0 ],
+   "target hung up": [ 0.0, 1.0 ],
+   "seconds": [ 0.476758, 55.153862 ],
+   "packets from source": [ 10.0, 58.0 ],
+   "packets from target": [ 9.0, 114.0 ],
+   "data packets from source": [ 4.0, 10.0 ],
+   "data packets from target": [ 5.0, 108.0 ],
+   "bytes from source": [ 599.0, 3984.0 ],
+   "bytes from target": [ 2916.0, 151328.0 ],
+   "packet size from source": [ 132.25, 561.799988 ],
+   "varies, from source": [ 72.723221, 546.86084 ],
+   "largest from source": [ 267.0, 1448.0 ],
+   "packet size from target": [ 474.333344, 1393.833374 ],
+   "varies, from target": [ 230.714462, 628.718994 ],
+   "largest from target": [ 1418.0, 1460.0 ],
+   "gap between packets": [ 0.043336, 3.413963 ],
+   "gap varies": [ 0.050606, 4.582328 ],
+   "longest gap": [ 0.17186, 10.191459 ],
+   "gap at source": [ 0.086836, 6.894123 ],
+   "gap at source varies": [ 0.046949, 4.920186 ],
+   "longest gap at source": [ 0.181757, 10.24001 ],
+   "gap at target": [ 0.037855, 7.327979 ],
+   "gap at target varies": [ 0.043231, 4.930738 ],
+   "longest gap at target": [ 0.156682, 10.240128 ],
+   "calls to this service": [ 2.0, 258.0 ],
+   "services called": [ 20.0, 107.0 ],
+   "computers called": [ 19.0, 103.0 ],
+   "callers of this service": [ 1.0, 13.0 ],
+   "all calls to this service": [ 2.0, 505.0 ],
+   "still open": [ 1.0, 26.0 ],
+   "share without answer": [ 0.054083, 0.5 ],
+   "calls in a row": [ 5.0, 2413.0 ],
+   "how regular": [ 0.0, 0.656157 ],
+   "gap between calls": [ 0.365693, 81.368927 ],
+   "same as the calls before": [ 0.0, 0.802173 ]
+  },
+  "445": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 0.0 ],
+   "beginning seen": [ 1.0, 1.0 ],
+   "call accepted": [ 1.0, 1.0 ],
+   "source said goodbye": [ 0.0, 1.0 ],
+   "target said goodbye": [ 0.0, 0.0 ],
+   "source hung up": [ 0.0, 1.0 ],
+   "target hung up": [ 0.0, 1.0 ],
+   "seconds": [ 14.555663, 56.909568 ],
+   "packets from source": [ 14.0, 45.1 ],
+   "packets from target": [ 10.0, 38.2 ],
+   "data packets from source": [ 10.0, 38.1 ],
+   "data packets from target": [ 7.0, 34.1 ],
+   "bytes from source": [ 956.0, 10666.8 ],
+   "bytes from target": [ 1112.0, 5474.7 ],
+   "packet size from source": [ 136.571426, 566.75 ],
+   "varies, from source": [ 57.799221, 632.17627 ],
+   "largest from source": [ 252.0, 1460.0 ],
+   "packet size from target": [ 156.857147, 330.039392 ],
+   "varies, from target": [ 84.039833, 214.241943 ],
+   "largest from target": [ 260.0, 1032.0 ],
+   "gap between packets": [ 0.516389, 10.005329 ],
+   "gap varies": [ 2.621258, 14.149601 ],
+   "longest gap": [ 13.977706, 30.014884 ],
+   "gap at source": [ 0.873389, 30.004918 ],
+   "gap at source varies": [ 2.593931, 14.976108 ],
+   "longest gap at source": [ 13.977681, 30.015048 ],
+   "gap at target": [ 1.362402, 30.005121 ],
+   "gap at target varies": [ 3.220386, 14.983456 ],
+   "longest gap at target": [ 14.175097, 30.015586 ],
+   "calls to this service": [ 1.0, 1.0 ],
+   "services called": [ 8.0, 52.0 ],
+   "computers called": [ 6.0, 48.2 ],
+   "callers of this service": [ 1.0, 4.0 ],
+   "all calls to this service": [ 1.0, 4.0 ],
+   "still open": [ 1.0, 1.0 ],
+   "share without answer": [ 0.090909, 0.679666 ],
+   "calls in a row": [ 1.0, 9.0 ],
+   "how regular": [ 0.0, 0.19799 ],
+   "gap between calls": [ 0.0, 364.539917 ],
+   "same as the calls before": [ 0.0, 0.45717 ]
+  },
+  "3389": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 1.0 ],
+   "beginning seen": [ 0.0, 0.0 ],
+   "call accepted": [ 0.0, 0.0 ],
+   "source said goodbye": [ 0.0, 0.0 ],
+   "target said goodbye": [ 0.0, 0.0 ],
+   "source hung up": [ 0.0, 0.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 59.159962, 59.998259 ],
+   "packets from source": [ 49.0, 62.3 ],
+   "packets from target": [ 49.0, 67.0 ],
+   "data packets from source": [ 4.0, 29.6 ],
+   "data packets from target": [ 48.0, 59.0 ],
+   "bytes from source": [ 48.0, 1308.6 ],
+   "bytes from target": [ 2550.0, 3530.0 ],
+   "packet size from source": [ 12.0, 49.874 ],
+   "varies, from source": [ 0.0, 51.095497 ],
+   "largest from source": [ 12.0, 130.0 ],
+   "packet size from target": [ 51.0, 82.883334 ],
+   "varies, from target": [ 0.0, 128.40425 ],
+   "largest from target": [ 51.0, 712.8 ],
+   "gap between packets": [ 0.612003, 6.835382 ],
+   "gap varies": [ 0.618183, 7.355557 ],
+   "longest gap": [ 6.610951, 14.998894 ],
+   "gap at source": [ 1.224006, 15.038062 ],
+   "gap at source varies": [ 0.22733, 6.456483 ],
+   "longest gap at source": [ 5.999103, 15.050655 ],
+   "gap at target": [ 1.22881, 15.062063 ],
+   "gap at target varies": [ 0.294736, 6.483184 ],
+   "longest gap at target": [ 6.610951, 15.062193 ],
+   "calls to this service": [ 0.0, 0.0 ],
+   "services called": [ 0.0, 0.0 ],
+   "computers called": [ 0.0, 0.0 ],
+   "callers of this service": [ 0.0, 5.0 ],
+   "all calls to this service": [ 0.0, 8.0 ],
+   "still open": [ 1.0, 1.0 ],
+   "share without answer": [ 0.0, 0.0 ],
+   "calls in a row": [ 1.0, 2.0 ],
+   "how regular": [ 0.0, 0.0 ],
+   "gap between calls": [ 0.0, 0.355578 ],
+   "same as the calls before": [ 0.0, 0.0 ]
+  },
+  "6379": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 0.0 ],
+   "beginning seen": [ 1.0, 1.0 ],
+   "call accepted": [ 1.0, 1.0 ],
+   "source said goodbye": [ 1.0, 1.0 ],
+   "target said goodbye": [ 1.0, 1.0 ],
+   "source hung up": [ 0.0, 0.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 0.206587, 12.609315 ],
+   "packets from source": [ 6.0, 104.0 ],
+   "packets from target": [ 4.0, 53.0 ],
+   "data packets from source": [ 1.0, 50.0 ],
+   "data packets from target": [ 1.0, 50.0 ],
+   "bytes from source": [ 431.0, 24743.0 ],
+   "bytes from target": [ 5.0, 250.0 ],
+   "packet size from source": [ 418.420013, 813.0 ],
+   "varies, from source": [ 0.0, 262.825012 ],
+   "largest from source": [ 431.0, 907.0 ],
+   "packet size from target": [ 5.0, 5.0 ],
+   "varies, from target": [ 0.0, 0.0 ],
+   "largest from target": [ 5.0, 5.0 ],
+   "gap between packets": [ 0.025542, 0.083689 ],
+   "gap varies": [ 0.046326, 0.175577 ],
+   "longest gap": [ 0.140908, 1.051704 ],
+   "gap at source": [ 0.045976, 0.132893 ],
+   "gap at source varies": [ 0.049167, 0.206715 ],
+   "longest gap at source": [ 0.140908, 1.051704 ],
+   "gap at target": [ 0.071942, 0.248804 ],
+   "gap at target varies": [ 0.075256, 0.261882 ],
+   "longest gap at target": [ 0.169562, 1.077059 ],
+   "calls to this service": [ 14.0, 23.0 ],
+   "services called": [ 1.0, 9.0 ],
+   "computers called": [ 1.0, 2.0 ],
+   "callers of this service": [ 3.0, 3.0 ],
+   "all calls to this service": [ 21.0, 29.7 ],
+   "still open": [ 2.0, 4.0 ],
+   "share without answer": [ 0.0, 0.217391 ],
+   "calls in a row": [ 124.0, 317.0 ],
+   "how regular": [ 0.0, 0.980065 ],
+   "gap between calls": [ 3.947116, 14.371654 ],
+   "same as the calls before": [ 0.012825, 1.0 ]
+  },
+  "8080": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 0.0 ],
+   "beginning seen": [ 1.0, 1.0 ],
+   "call accepted": [ 1.0, 1.0 ],
+   "source said goodbye": [ 1.0, 1.0 ],
+   "target said goodbye": [ 1.0, 1.0 ],
+   "source hung up": [ 0.0, 0.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 0.091024, 0.342451 ],
+   "packets from source": [ 5.0, 5.0 ],
+   "packets from target": [ 4.0, 5.0 ],
+   "data packets from source": [ 1.0, 1.0 ],
+   "data packets from target": [ 1.0, 2.0 ],
+   "bytes from source": [ 129.0, 552.0 ],
+   "bytes from target": [ 1276.0, 2261.0 ],
+   "packet size from source": [ 129.0, 552.0 ],
+   "varies, from source": [ 0.0, 0.0 ],
+   "largest from source": [ 129.0, 552.0 ],
+   "packet size from target": [ 995.0, 1341.0 ],
+   "varies, from target": [ 0.0, 702.5 ],
+   "largest from target": [ 1276.0, 1448.0 ],
+   "gap between packets": [ 0.01031, 0.038722 ],
+   "gap varies": [ 0.018833, 0.068936 ],
+   "longest gap": [ 0.045527, 0.170714 ],
+   "gap at source": [ 0.022973, 0.086395 ],
+   "gap at source varies": [ 0.021514, 0.075322 ],
+   "longest gap at source": [ 0.045625, 0.170793 ],
+   "gap at target": [ 0.02394, 0.088308 ],
+   "gap at target varies": [ 0.02144, 0.081705 ],
+   "longest gap at target": [ 0.045881, 0.175752 ],
+   "calls to this service": [ 904.0, 1740.0 ],
+   "services called": [ 1.0, 1.0 ],
+   "computers called": [ 1.0, 1.0 ],
+   "callers of this service": [ 5.0, 6.0 ],
+   "all calls to this service": [ 1510.0, 3355.0 ],
+   "still open": [ 30.0, 63.0 ],
+   "share without answer": [ 0.0, 0.0 ],
+   "calls in a row": [ 7918.0, 16014.0 ],
+   "how regular": [ 0.256607, 0.448148 ],
+   "gap between calls": [ 0.052839, 0.201284 ],
+   "same as the calls before": [ 0.086411, 0.337502 ]
+  },
+  "all": {
+   "is TCP": [ 1.0, 1.0 ],
+   "is UDP": [ 0.0, 1.0 ],
+   "beginning seen": [ 0.0, 1.0 ],
+   "call accepted": [ 0.0, 1.0 ],
+   "source said goodbye": [ 0.0, 1.0 ],
+   "target said goodbye": [ 0.0, 1.0 ],
+   "source hung up": [ 0.0, 1.0 ],
+   "target hung up": [ 0.0, 0.0 ],
+   "seconds": [ 0.071542, 52.562014 ],
+   "packets from source": [ 2.0, 25.0 ],
+   "packets from target": [ 2.0, 40.0 ],
+   "data packets from source": [ 1.0, 8.0 ],
+   "data packets from target": [ 1.0, 33.0 ],
+   "bytes from source": [ 55.0, 2504.0 ],
+   "bytes from target": [ 135.0, 39286.0 ],
+   "packet size from source": [ 47.0, 522.0 ],
+   "varies, from source": [ 0.0, 522.797119 ],
+   "largest from source": [ 48.0, 1448.0 ],
+   "packet size from target": [ 126.0, 1341.0 ],
+   "varies, from target": [ 0.0, 599.122116 ],
+   "largest from target": [ 127.0, 1460.0 ],
+   "gap between packets": [ 0.024079, 3.222472 ],
+   "gap varies": [ 0.006376, 4.576982 ],
+   "longest gap": [ 0.049129, 10.027474 ],
+   "gap at source": [ 0.007566, 6.342516 ],
+   "gap at source varies": [ 0.0, 4.713375 ],
+   "longest gap at source": [ 0.022917, 10.102594 ],
+   "gap at target": [ 1.8e-05, 6.962918 ],
+   "gap at target varies": [ 0.0, 4.525477 ],
+   "longest gap at target": [ 2.2e-05, 10.106715 ],
+   "calls to this service": [ 39.0, 887.0 ],
+   "services called": [ 18.0, 122.0 ],
+   "computers called": [ 17.0, 115.0 ],
+   "callers of this service": [ 1.0, 10.0 ],
+   "all calls to this service": [ 70.0, 1524.0 ],
+   "still open": [ 10.0, 223.0 ],
+   "share without answer": [ 0.040476, 0.444444 ],
+   "calls in a row": [ 592.0, 20803.0 ],
+   "how regular": [ 0.0, 0.419537 ],
+   "gap between calls": [ 0.473502, 65.954263 ],
+   "same as the calls before": [ 0.186844, 0.798254 ]
+  }
  },
  "importance": {
-  "services called": 0.1077,
-  "still open": 0.0967,
-  "calls to this service": 0.0728,
-  "all calls to this service": 0.0572,
-  "share without answer": 0.0482,
-  "bytes from source": 0.0475,
-  "packet size from target": 0.0464,
-  "computers called": 0.0462,
-  "largest from source": 0.0444,
-  "largest from target": 0.0392,
-  "bytes from target": 0.0384,
-  "calls in a row": 0.038,
-  "data packets from source": 0.0374,
-  "packet size from source": 0.0365,
-  "same as the calls before": 0.0269,
-  "data packets from target": 0.0225,
-  "varies, from source": 0.02,
-  "packets from source": 0.0176,
-  "packets from target": 0.0171,
-  "how regular": 0.0157,
-  "varies, from target": 0.0124,
-  "gap at source varies": 0.0106,
-  "gap at target varies": 0.0086,
-  "longest gap at target": 0.0083,
-  "callers of this service": 0.008,
-  "seconds": 0.0063,
-  "call accepted": 0.0062,
+  "still open": 0.106,
+  "services called": 0.1018,
+  "calls to this service": 0.0789,
+  "all calls to this service": 0.0588,
+  "calls in a row": 0.0481,
+  "same as the calls before": 0.0477,
+  "share without answer": 0.0466,
+  "bytes from source": 0.0464,
+  "packet size from target": 0.0445,
+  "computers called": 0.0429,
+  "largest from source": 0.0395,
+  "data packets from source": 0.0379,
+  "packet size from source": 0.0349,
+  "largest from target": 0.0332,
+  "bytes from target": 0.0314,
+  "data packets from target": 0.0237,
+  "packets from source": 0.0236,
+  "packets from target": 0.0193,
+  "varies, from source": 0.0179,
+  "how regular": 0.0178,
+  "varies, from target": 0.0089,
+  "seconds": 0.0073,
+  "is TCP": 0.007,
+  "callers of this service": 0.0063,
+  "source said goodbye": 0.0063,
   "beginning seen": 0.0062,
-  "source said goodbye": 0.0059,
-  "is TCP": 0.0059,
-  "longest gap at source": 0.0057,
-  "gap at target": 0.0053,
-  "target hung up": 0.005,
-  "gap between calls": 0.005,
-  "longest gap": 0.0047,
-  "gap between packets": 0.0037,
-  "is UDP": 0.0037,
-  "target said goodbye": 0.0037,
-  "gap varies": 0.0035,
+  "gap between calls": 0.0056,
+  "target said goodbye": 0.0049,
+  "is UDP": 0.0045,
+  "longest gap at source": 0.0042,
+  "gap between packets": 0.0042,
+  "longest gap at target": 0.0041,
+  "longest gap": 0.004,
+  "call accepted": 0.004,
+  "source hung up": 0.0039,
+  "gap at target": 0.0035,
+  "gap at source varies": 0.0035,
+  "target hung up": 0.0034,
+  "gap at target varies": 0.0026,
   "gap at source": 0.0025,
-  "source hung up": 0.0025
+  "gap varies": 0.0022
  },
  "test": {
-  "harmless": 1723159,
-  "unsure": 417,
-  "false": 8,
-  "false alerts": 0,
+  "harmless": {
+   "connections": 1704352,
+   "suspicious": 10,
+   "unsure": 3280,
+   "false alerts": 1
+  },
+  "prague": {
+   "connections": 551149,
+   "suspicious": 0,
+   "unsure": 1006,
+   "false alerts": 0
+  },
+  "strangers": {
+   "addresses": 66,
+   "visits": 125,
+   "noticed": 123
+  },
   "attacks": {
    "2017 Tuesday: FTP password guessing": {
     "kind": "guessing",
@@ -334,8 +566,8 @@
    "2017 Tuesday: SSH password guessing": {
     "kind": "guessing",
     "connections": 894,
-    "found": 892,
-    "right kind": 892,
+    "found": 893,
+    "right kind": 893,
     "alert": true
    },
    "2017 Wednesday: GoldenEye": {
@@ -369,8 +601,8 @@
    "2017 Wednesday: Slowloris": {
     "kind": "dos",
     "connections": 2051,
-    "found": 2046,
-    "right kind": 2046,
+    "found": 2039,
+    "right kind": 2039,
     "alert": true
    },
    "2017 Thursday: Cross-site scripting": {
@@ -383,8 +615,8 @@
    "2017 Thursday: Port scan from inside": {
     "kind": "scan",
     "connections": 22604,
-    "found": 22535,
-    "right kind": 22535,
+    "found": 22536,
+    "right kind": 22536,
     "alert": true
    },
    "2017 Thursday: Remote control after infiltration": {
@@ -397,8 +629,8 @@
    "2017 Thursday: SQL injection": {
     "kind": "web",
     "connections": 4,
-    "found": 4,
-    "right kind": 4,
+    "found": 2,
+    "right kind": 2,
     "alert": true
    },
    "2017 Thursday: Web password guessing": {
@@ -453,8 +685,8 @@
    "2018 Thursday-15-02-2018: Slowloris": {
     "kind": "dos",
     "connections": 4720,
-    "found": 4714,
-    "right kind": 4714,
+    "found": 4720,
+    "right kind": 4720,
     "alert": true
    },
    "2018 Thursday-15-02-2018: strangers": {
@@ -488,22 +720,22 @@
    "2018 Wednesday-21-02-2018: LOIC over UDP": {
     "kind": "dos",
     "connections": 3066,
-    "found": 2993,
-    "right kind": 2993,
+    "found": 2963,
+    "right kind": 2963,
     "alert": true
    },
    "2018 Wednesday-21-02-2018: strangers": {
     "kind": "guessing",
     "connections": 13128,
-    "found": 13120,
-    "right kind": 13120,
+    "found": 13101,
+    "right kind": 13101,
     "alert": true
    },
    "2018 Thursday-22-02-2018: Cross-site scripting": {
     "kind": "web",
     "connections": 15,
-    "found": 10,
-    "right kind": 10,
+    "found": 9,
+    "right kind": 9,
     "alert": true
    },
    "2018 Thursday-22-02-2018: SQL injection": {
@@ -523,43 +755,43 @@
    "2018 Thursday-22-02-2018: strangers": {
     "kind": "guessing",
     "connections": 41773,
-    "found": 41761,
-    "right kind": 41761,
+    "found": 41753,
+    "right kind": 41753,
     "alert": true
    },
    "2018 Friday-23-02-2018: Cross-site scripting": {
     "kind": "web",
     "connections": 23,
-    "found": 23,
-    "right kind": 23,
+    "found": 22,
+    "right kind": 22,
     "alert": true
    },
    "2018 Friday-23-02-2018: SQL injection": {
     "kind": "web",
     "connections": 7,
-    "found": 7,
-    "right kind": 7,
-    "alert": true
+    "found": 0,
+    "right kind": 0,
+    "alert": false
    },
    "2018 Friday-23-02-2018: Web password guessing": {
     "kind": "web",
     "connections": 19,
-    "found": 19,
-    "right kind": 19,
+    "found": 18,
+    "right kind": 18,
     "alert": true
    },
    "2018 Friday-23-02-2018: strangers": {
     "kind": "guessing",
     "connections": 14273,
-    "found": 14271,
-    "right kind": 14271,
+    "found": 14267,
+    "right kind": 14267,
     "alert": true
    },
    "2018 Wednesday-28-02-2018: Port scan from inside": {
     "kind": "scan",
     "connections": 28707,
-    "found": 28413,
-    "right kind": 28413,
+    "found": 28434,
+    "right kind": 28434,
     "alert": true
    },
    "2018 Wednesday-28-02-2018: Remote control after infiltration": {
@@ -572,771 +804,416 @@
    "2018 Wednesday-28-02-2018: strangers": {
     "kind": "guessing",
     "connections": 33753,
-    "found": 33750,
-    "right kind": 33750,
+    "found": 33749,
+    "right kind": 33749,
     "alert": true
    },
    "2018 Thursday-01-03-2018: Port scan from inside": {
     "kind": "scan",
     "connections": 29683,
-    "found": 29518,
-    "right kind": 29518,
+    "found": 29483,
+    "right kind": 29483,
     "alert": true
    },
    "2018 Thursday-01-03-2018: Remote control after infiltration": {
     "kind": "control",
     "connections": 98,
-    "found": 90,
-    "right kind": 90,
+    "found": 92,
+    "right kind": 92,
     "alert": true
    },
    "2018 Thursday-01-03-2018: strangers": {
     "kind": "guessing",
     "connections": 46545,
-    "found": 46524,
-    "right kind": 46524,
+    "found": 46533,
+    "right kind": 46533,
     "alert": true
    },
    "2018 Friday-02-03-2018: Ares botnet": {
     "kind": "control",
     "connections": 42878,
-    "found": 42878,
+    "found": 42874,
     "right kind": 42874,
     "alert": true
    },
    "2018 Friday-02-03-2018: strangers": {
     "kind": "guessing",
     "connections": 53191,
-    "found": 53183,
-    "right kind": 53183,
+    "found": 53182,
+    "right kind": 53182,
     "alert": true
    },
-   "own near: 103: hping3 -q -S -p 443 -i u400 --rand-": {
-    "kind": "dos",
-    "connections": 5024,
-    "found": 5024,
-    "right kind": 5024,
-    "alert": true
-   },
-   "own near: 104: hydra -I -t 4 -l admin -P /tmp/word": {
-    "kind": "web",
-    "connections": 440,
-    "found": 440,
-    "right kind": 440,
-    "alert": true
-   },
-   "own near: 105: nmap -n -sN -p 1-400 10.30.0.11": {
+   "own lab: 101: nmap -n -sT -p 1-3000 10.30.0.10": {
     "kind": "scan",
-    "connections": 404,
-    "found": 404,
-    "right kind": 404,
+    "connections": 3000,
+    "found": 3000,
+    "right kind": 3000,
     "alert": true
    },
-   "own near: 106: ffuf -s -t 5 -w /usr/share/dirb/wor": {
+   "own lab: 102: 'for i in $(seq 60); do curl -s -o ": {
+    "kind": "web",
+    "connections": 32,
+    "found": 32,
+    "right kind": 32,
+    "alert": true
+   },
+   "own lab: 103: slowhttptest -B -c 600 -r 100 -i 8 ": {
+    "kind": "dos",
+    "connections": 611,
+    "found": 583,
+    "right kind": 583,
+    "alert": true
+   },
+   "own lab: 104: nmap -n -sU --top-ports 40 10.30.0.": {
+    "kind": "scan",
+    "connections": 189,
+    "found": 167,
+    "right kind": 167,
+    "alert": true
+   },
+   "own lab: 105: hydra -I -t 4 -l backup -P /tmp/wor": {
+    "kind": "guessing",
+    "connections": 30,
+    "found": 30,
+    "right kind": 29,
+    "alert": true
+   },
+   "own lab: 106: ffuf -s -t 10 -w /usr/share/dirb/wo": {
+    "kind": "web",
+    "connections": 64,
+    "found": 63,
+    "right kind": 62,
+    "alert": true
+   },
+   "own lab: 107: siege -q -b -c 80 -t 12S http://10.": {
+    "kind": "dos",
+    "connections": 3197,
+    "found": 3197,
+    "right kind": 3197,
+    "alert": true
+   },
+   "own lab: 108: nmap -n -A --top-ports 20 10.30.0.1": {
+    "kind": "scan",
+    "connections": 200,
+    "found": 158,
+    "right kind": 158,
+    "alert": true
+   },
+   "own lab: 109: ffuf -s -t 40 -w /usr/share/dirb/wo": {
+    "kind": "web",
+    "connections": 112,
+    "found": 111,
+    "right kind": 111,
+    "alert": true
+   },
+   "own lab: 110: nmap -n -sT -p 80 10.30.0.0/24": {
+    "kind": "scan",
+    "connections": 82,
+    "found": 78,
+    "right kind": 78,
+    "alert": true
+   },
+   "own lab: 111: hydra -I -t 4 -l admin -P /tmp/word": {
+    "kind": "web",
+    "connections": 441,
+    "found": 344,
+    "right kind": 344,
+    "alert": true
+   },
+   "own lab: 112: nmap -n -sF -p 1-400 10.30.0.10": {
+    "kind": "scan",
+    "connections": 405,
+    "found": 403,
+    "right kind": 403,
+    "alert": true
+   },
+   "own lab: 113: hydra -I -t 1 -l admin -P /tmp/word": {
+    "kind": "guessing",
+    "connections": 10,
+    "found": 10,
+    "right kind": 10,
+    "alert": true
+   },
+   "own lab: 114: slowloris -s 400 --sleeptime 12 10.": {
+    "kind": "dos",
+    "connections": 800,
+    "found": 800,
+    "right kind": 800,
+    "alert": true
+   },
+   "own lab: 115: ffuf -s -t 5 -w /usr/share/dirb/wor": {
     "kind": "web",
     "connections": 5,
     "found": 5,
     "right kind": 5,
     "alert": true
    },
-   "own near: 107: 'for word in $(head -40 /tmp/words)": {
-    "kind": "guessing",
-    "connections": 6,
-    "found": 6,
-    "right kind": 6,
-    "alert": true
-   },
-   "own near: 108: ffuf -s -t 10 -w /usr/share/dirb/wo": {
-    "kind": "web",
-    "connections": 13,
-    "found": 13,
-    "right kind": 13,
-    "alert": true
-   },
-   "own near: 109: nikto -h http://10.30.0.11 -maxtime": {
-    "kind": "web",
-    "connections": 161,
-    "found": 161,
-    "right kind": 161,
-    "alert": true
-   },
-   "own near: 110: hping3 -q -S -p 80 -i u400 10.30.0.": {
-    "kind": "dos",
-    "connections": 49531,
-    "found": 49531,
-    "right kind": 49531,
-    "alert": true
-   },
-   "own near: 111: masscan --rate 1500 -p 1-6000 10.30": {
-    "kind": "scan",
-    "connections": 6000,
-    "found": 6000,
-    "right kind": 6000,
-    "alert": true
-   },
-   "own near: 112: 'for word in $(cat /tmp/words); do ": {
-    "kind": "web",
-    "connections": 220,
-    "found": 220,
-    "right kind": 220,
-    "alert": true
-   },
-   "own near: 113: hydra -I -t 16 -l admin -P /tmp/wor": {
-    "kind": "web",
-    "connections": 446,
-    "found": 446,
-    "right kind": 446,
-    "alert": true
-   },
-   "own near: 115: sqlmap --batch --flush-session --le": {
-    "kind": "web",
-    "connections": 8,
-    "found": 8,
-    "right kind": 8,
-    "alert": true
-   },
-   "own near: 116: medusa -h 10.30.0.10 -u admin -P /t": {
-    "kind": "guessing",
-    "connections": 75,
-    "found": 75,
-    "right kind": 75,
-    "alert": true
-   },
-   "own near: 117: hydra -I -t 16 -l admin -P /tmp/wor": {
-    "kind": "guessing",
-    "connections": 156,
-    "found": 156,
-    "right kind": 156,
-    "alert": true
-   },
-   "own near: 118: nmap -n -A --top-ports 20 10.30.0.1": {
-    "kind": "scan",
-    "connections": 188,
-    "found": 162,
-    "right kind": 162,
-    "alert": true
-   },
-   "own near: 119: hping3 -q --udp -p 53 -d 200 -i u40": {
-    "kind": "dos",
-    "connections": 51762,
-    "found": 51762,
-    "right kind": 51762,
-    "alert": true
-   },
-   "own near: 120: 'for i in $(seq 60); do curl -s -o ": {
-    "kind": "web",
-    "connections": 60,
-    "found": 60,
-    "right kind": 60,
-    "alert": true
-   },
-   "own near: 121: nmap -n -sV --top-ports 40 10.30.0.": {
-    "kind": "scan",
-    "connections": 59,
-    "found": 48,
-    "right kind": 48,
-    "alert": true
-   },
-   "own near: 122: sqlmap --batch --flush-session --th": {
-    "kind": "web",
-    "connections": 9,
-    "found": 9,
-    "right kind": 9,
-    "alert": true
-   },
-   "own near: 124: dirb http://10.30.0.11 /usr/share/d": {
-    "kind": "web",
-    "connections": 46,
-    "found": 46,
-    "right kind": 46,
-    "alert": true
-   },
-   "own near: 125: medusa -h 10.30.0.10 -u backup -P /": {
-    "kind": "guessing",
-    "connections": 52,
-    "found": 52,
-    "right kind": 52,
-    "alert": true
-   },
-   "own near: 126: ffuf -s -t 40 -w /usr/share/dirb/wo": {
-    "kind": "web",
-    "connections": 90,
-    "found": 90,
-    "right kind": 90,
-    "alert": true
-   },
-   "own near: 127: nmap -n -sU --top-ports 40 10.30.0.": {
-    "kind": "scan",
-    "connections": 141,
-    "found": 138,
-    "right kind": 138,
-    "alert": true
-   },
-   "own near: 128: siege -q -b -c 80 -t 12S http://10.": {
-    "kind": "dos",
-    "connections": 12277,
-    "found": 12277,
-    "right kind": 12277,
-    "alert": true
-   },
-   "own near: 129: hydra -I -t 16 -l admin -P /tmp/wor": {
-    "kind": "web",
-    "connections": 450,
-    "found": 450,
-    "right kind": 450,
-    "alert": true
-   },
-   "own near: 130: nmap -n -sS -T3 10.30.0.11": {
-    "kind": "scan",
-    "connections": 1000,
-    "found": 1000,
-    "right kind": 1000,
-    "alert": true
-   },
-   "own near: 131: ffuf -s -t 5 -w /usr/share/dirb/wor": {
-    "kind": "web",
-    "connections": 8,
-    "found": 8,
-    "right kind": 8,
-    "alert": true
-   },
-   "own near: 132: 'for word in $(cat /tmp/words); do ": {
-    "kind": "web",
-    "connections": 220,
-    "found": 220,
-    "right kind": 220,
-    "alert": true
-   },
-   "own near: 133: slowhttptest -B -c 600 -r 100 -i 8 ": {
-    "kind": "dos",
-    "connections": 603,
-    "found": 602,
-    "right kind": 0,
-    "alert": true
-   },
-   "own near: 134: nmap -n -p 22 --script ssh-brute --": {
-    "kind": "guessing",
-    "connections": 443,
-    "found": 442,
-    "right kind": 442,
-    "alert": true
-   },
-   "own near: 135: ffuf -s -t 10 -w /usr/share/dirb/wo": {
-    "kind": "web",
-    "connections": 60,
-    "found": 59,
-    "right kind": 59,
-    "alert": true
-   },
-   "own near: 136: siege -q -c 200 -d 1 -t 20S http://": {
-    "kind": "dos",
-    "connections": 8400,
-    "found": 8400,
-    "right kind": 8400,
-    "alert": true
-   },
-   "own near: 137: sqlmap --batch --flush-session --th": {
-    "kind": "web",
-    "connections": 62,
-    "found": 62,
-    "right kind": 62,
-    "alert": true
-   },
-   "own near: 138: nmap -n -T2 -p 1-120 10.30.0.10": {
-    "kind": "scan",
-    "connections": 120,
-    "found": 120,
-    "right kind": 120,
-    "alert": true
-   },
-   "own near: 139: medusa -h 10.30.0.11 -u admin -P /t": {
-    "kind": "guessing",
-    "connections": 10,
-    "found": 4,
-    "right kind": 4,
-    "alert": true
-   },
-   "own near: bot 10.30.0.211": {
-    "kind": "control",
-    "connections": 52,
-    "found": 52,
-    "right kind": 52,
-    "alert": true
-   },
-   "own near: bot 10.30.0.212": {
-    "kind": "control",
-    "connections": 8,
-    "found": 4,
-    "right kind": 4,
-    "alert": true
-   },
-   "own near: bot 10.30.0.213": {
-    "kind": "control",
-    "connections": 343,
-    "found": 343,
-    "right kind": 343,
-    "alert": true
-   },
-   "own near: bot 10.30.0.214": {
-    "kind": "control",
-    "connections": 38,
-    "found": 38,
-    "right kind": 38,
-    "alert": true
-   },
-   "own near: bot 10.30.0.215": {
-    "kind": "control",
-    "connections": 57,
-    "found": 57,
-    "right kind": 57,
-    "alert": true
-   },
-   "own near: bot 10.30.0.216": {
-    "kind": "control",
-    "connections": 43,
-    "found": 42,
-    "right kind": 42,
-    "alert": true
-   },
-   "own near: bot 10.30.0.217": {
-    "kind": "control",
-    "connections": 24,
-    "found": 24,
-    "right kind": 24,
-    "alert": true
-   },
-   "own near: bot 10.30.0.218": {
-    "kind": "control",
-    "connections": 109,
-    "found": 109,
-    "right kind": 109,
-    "alert": true
-   },
-   "own near: bot 10.30.0.219": {
-    "kind": "control",
-    "connections": 15,
-    "found": 14,
-    "right kind": 14,
-    "alert": true
-   },
-   "own near: bot 10.30.0.220": {
-    "kind": "control",
-    "connections": 359,
-    "found": 359,
-    "right kind": 359,
-    "alert": true
-   },
-   "own near: bot 10.30.0.221": {
-    "kind": "control",
-    "connections": 8,
-    "found": 8,
-    "right kind": 8,
-    "alert": true
-   },
-   "own near: bot 10.30.0.222": {
-    "kind": "control",
-    "connections": 33,
-    "found": 33,
-    "right kind": 33,
-    "alert": true
-   },
-   "own near: bot 10.30.0.223": {
-    "kind": "control",
-    "connections": 64,
-    "found": 61,
-    "right kind": 61,
-    "alert": true
-   },
-   "own near: bot 10.30.0.224": {
-    "kind": "control",
-    "connections": 22,
-    "found": 22,
-    "right kind": 22,
-    "alert": true
-   },
-   "own near: bot 10.30.0.225": {
-    "kind": "control",
-    "connections": 136,
-    "found": 136,
-    "right kind": 136,
-    "alert": true
-   },
-   "own near: bot 10.30.0.226": {
-    "kind": "control",
-    "connections": 27,
-    "found": 27,
-    "right kind": 27,
-    "alert": true
-   },
-   "own near: bot 10.30.0.227": {
-    "kind": "control",
-    "connections": 132,
-    "found": 132,
-    "right kind": 132,
-    "alert": true
-   },
-   "own near: bot 10.30.0.228": {
-    "kind": "control",
-    "connections": 8,
-    "found": 8,
-    "right kind": 8,
-    "alert": true
-   },
-   "own near: bot 10.30.0.229": {
-    "kind": "control",
-    "connections": 10,
-    "found": 9,
-    "right kind": 9,
-    "alert": true
-   },
-   "own near: bot 10.30.0.230": {
-    "kind": "control",
-    "connections": 88,
-    "found": 88,
-    "right kind": 88,
-    "alert": true
-   },
-   "own far: 100: hping3 -q -A -p 80 -i u500 10.30.0.": {
-    "kind": "dos",
-    "connections": 38811,
-    "found": 38811,
-    "right kind": 38811,
-    "alert": true
-   },
-   "own far: 101: 'for word in $(cat /tmp/words); do ": {
-    "kind": "web",
-    "connections": 220,
-    "found": 220,
-    "right kind": 220,
-    "alert": true
-   },
-   "own far: 102: nmap -n -sX -p 1-400 10.30.0.11": {
-    "kind": "scan",
-    "connections": 422,
-    "found": 422,
-    "right kind": 422,
-    "alert": true
-   },
-   "own far: 103: medusa -h 10.30.0.11 -u backup -P /": {
-    "kind": "guessing",
-    "connections": 28,
-    "found": 28,
-    "right kind": 28,
-    "alert": true
-   },
-   "own far: 104: nmap -n -sF -p 1-400 10.30.0.10": {
-    "kind": "scan",
-    "connections": 407,
-    "found": 407,
-    "right kind": 407,
-    "alert": true
-   },
-   "own far: 105: sqlmap --batch --flush-session --th": {
-    "kind": "web",
-    "connections": 22,
-    "found": 20,
-    "right kind": 20,
-    "alert": true
-   },
-   "own far: 106: wrk -t 1 -c 200 -d 12 -H 'Connectio": {
-    "kind": "dos",
-    "connections": 7619,
-    "found": 7619,
-    "right kind": 7619,
-    "alert": true
-   },
-   "own far: 107: nmap -n -sT -p 1-3000 10.30.0.11": {
-    "kind": "scan",
-    "connections": 3003,
-    "found": 3003,
-    "right kind": 3003,
-    "alert": true
-   },
-   "own far: 108: hydra -I -t 16 -l admin -P /tmp/wor": {
+   "own lab: 116: hydra -I -t 16 -l admin -P /tmp/wor": {
     "kind": "guessing",
     "connections": 80,
     "found": 80,
     "right kind": 80,
     "alert": true
    },
-   "own far: 109: nikto -h http://10.30.0.11 -maxtime": {
-    "kind": "web",
-    "connections": 20,
-    "found": 20,
-    "right kind": 20,
-    "alert": true
-   },
-   "own far: 110: slowhttptest -B -c 600 -r 100 -i 8 ": {
-    "kind": "dos",
-    "connections": 603,
-    "found": 603,
-    "right kind": 603,
-    "alert": true
-   },
-   "own far: 111: nmap -n -sU --top-ports 40 10.30.0.": {
+   "own lab: 117: nmap -n -sS --max-rate 5 -p 1-300 1": {
     "kind": "scan",
-    "connections": 108,
-    "found": 95,
-    "right kind": 95,
+    "connections": 300,
+    "found": 300,
+    "right kind": 300,
     "alert": true
    },
-   "own far: 112: hydra -I -t 16 -l deploy -P /tmp/wo": {
-    "kind": "guessing",
-    "connections": 49,
-    "found": 49,
-    "right kind": 49,
-    "alert": true
-   },
-   "own far: 113: sqlmap --batch --flush-session --le": {
-    "kind": "web",
-    "connections": 20,
-    "found": 20,
-    "right kind": 20,
-    "alert": true
-   },
-   "own far: 114: hping3 -q -S -p 80 -i u400 10.30.0.": {
+   "own lab: 118: ab -q -t 12 -c 40 https://10.30.0.1": {
     "kind": "dos",
-    "connections": 48902,
-    "found": 48902,
-    "right kind": 48902,
+    "connections": 801,
+    "found": 4,
+    "right kind": 0,
     "alert": true
    },
-   "own far: 115: nmap -n -sS --scan-delay 300ms --to": {
-    "kind": "scan",
-    "connections": 151,
-    "found": 151,
-    "right kind": 151,
-    "alert": true
-   },
-   "own far: 88: nmap -n -A --top-ports 20 10.30.0.10": {
-    "kind": "scan",
-    "connections": 91,
-    "found": 91,
-    "right kind": 91,
-    "alert": true
-   },
-   "own far: 89: ffuf -s -t 5 -w /usr/share/dirb/word": {
+   "own lab: 119: ffuf -s -t 10 -w /usr/share/dirb/wo": {
     "kind": "web",
-    "connections": 7,
-    "found": 7,
-    "right kind": 7,
+    "connections": 10,
+    "found": 10,
+    "right kind": 10,
     "alert": true
    },
-   "own far: 90: hydra -I -t 2 -L /tmp/names -p Winte": {
-    "kind": "guessing",
-    "connections": 7,
-    "found": 7,
-    "right kind": 7,
-    "alert": true
-   },
-   "own far: 91: ab -q -t 12 -c 150 http://10.30.0.10": {
+   "own lab: 120: hping3 -q --udp -p 53 -d 200 -i u40": {
     "kind": "dos",
-    "connections": 2377,
-    "found": 2377,
-    "right kind": 2377,
+    "connections": 52985,
+    "found": 52985,
+    "right kind": 52985,
     "alert": true
    },
-   "own far: 92: masscan --rate 1500 -p 1-6000 10.30.": {
+   "own lab: 121: nmap -n -p 22 --script ssh-brute --": {
+    "kind": "guessing",
+    "connections": 435,
+    "found": 435,
+    "right kind": 434,
+    "alert": true
+   },
+   "own lab: 122: nmap -n -T2 -p 1-120 10.30.0.10": {
     "kind": "scan",
-    "connections": 6000,
-    "found": 6000,
-    "right kind": 6000,
+    "connections": 120,
+    "found": 120,
+    "right kind": 120,
     "alert": true
    },
-   "own far: 93: 'for i in $(seq 60); do curl -s -o /": {
+   "own lab: 123: nmap -n -sN -p 1-400 10.30.0.10": {
+    "kind": "scan",
+    "connections": 402,
+    "found": 402,
+    "right kind": 402,
+    "alert": true
+   },
+   "own lab: 124: nikto -h http://10.30.0.11 -maxtime": {
     "kind": "web",
-    "connections": 57,
-    "found": 57,
-    "right kind": 57,
+    "connections": 15,
+    "found": 4,
+    "right kind": 4,
     "alert": true
    },
-   "own far: 94: nmap -n -p 21 --script ftp-brute --s": {
-    "kind": "guessing",
-    "connections": 373,
-    "found": 364,
-    "right kind": 360,
-    "alert": true
-   },
-   "own far: 95: hping3 -q --udp -p 53 -d 200 -i u400": {
-    "kind": "dos",
-    "connections": 46121,
-    "found": 46121,
-    "right kind": 46121,
-    "alert": true
-   },
-   "own far: 96: hydra -I -t 16 -l admin -P /tmp/word": {
-    "kind": "guessing",
+   "own lab: 125: 'for word in $(cat /tmp/words); do ": {
+    "kind": "web",
     "connections": 220,
     "found": 220,
     "right kind": 220,
     "alert": true
    },
-   "own far: 97: ffuf -s -t 10 -w /usr/share/dirb/wor": {
-    "kind": "web",
-    "connections": 63,
-    "found": 62,
-    "right kind": 62,
+   "own lab: 126: slowhttptest -X -c 500 -r 100 -l 50": {
+    "kind": "dos",
+    "connections": 511,
+    "found": 510,
+    "right kind": 510,
     "alert": true
    },
-   "own far: 98: hydra -I -t 16 -l admin -P /tmp/word": {
-    "kind": "web",
-    "connections": 448,
-    "found": 448,
-    "right kind": 448,
-    "alert": true
-   },
-   "own far: 99: nmap -n -T2 -p 1-120 10.30.0.10": {
+   "own lab: 127: nmap -n -sV --top-ports 40 10.30.0.": {
     "kind": "scan",
-    "connections": 121,
-    "found": 121,
-    "right kind": 121,
+    "connections": 68,
+    "found": 67,
+    "right kind": 67,
     "alert": true
    },
-   "own far: bot 10.30.0.211": {
-    "kind": "control",
-    "connections": 7,
-    "found": 5,
-    "right kind": 5,
+   "own lab: 128: hydra -I -t 16 -l admin -P /tmp/wor": {
+    "kind": "web",
+    "connections": 455,
+    "found": 455,
+    "right kind": 455,
     "alert": true
    },
-   "own far: bot 10.30.0.212": {
-    "kind": "control",
-    "connections": 8,
-    "found": 8,
-    "right kind": 8,
-    "alert": true
-   },
-   "own far: bot 10.30.0.213": {
-    "kind": "control",
-    "connections": 8,
-    "found": 8,
-    "right kind": 8,
-    "alert": true
-   },
-   "own far: bot 10.30.0.214": {
-    "kind": "control",
-    "connections": 25,
-    "found": 25,
-    "right kind": 25,
-    "alert": true
-   },
-   "own far: bot 10.30.0.215": {
-    "kind": "control",
-    "connections": 279,
-    "found": 279,
-    "right kind": 279,
-    "alert": true
-   },
-   "own far: bot 10.30.0.216": {
-    "kind": "control",
-    "connections": 321,
-    "found": 321,
-    "right kind": 321,
-    "alert": true
-   },
-   "own far: bot 10.30.0.217": {
-    "kind": "control",
-    "connections": 12,
-    "found": 12,
-    "right kind": 12,
-    "alert": true
-   },
-   "own far: bot 10.30.0.218": {
-    "kind": "control",
-    "connections": 173,
-    "found": 173,
-    "right kind": 173,
-    "alert": true
-   },
-   "own far: bot 10.30.0.219": {
-    "kind": "control",
-    "connections": 6,
-    "found": 6,
-    "right kind": 6,
-    "alert": true
-   },
-   "own far: bot 10.30.0.220": {
-    "kind": "control",
-    "connections": 59,
-    "found": 57,
-    "right kind": 57,
-    "alert": true
-   },
-   "own far: bot 10.30.0.221": {
-    "kind": "control",
-    "connections": 8,
-    "found": 8,
-    "right kind": 8,
-    "alert": true
-   },
-   "own far: bot 10.30.0.222": {
-    "kind": "control",
+   "own lab: 129: 'for word in $(head -40 /tmp/words)": {
+    "kind": "guessing",
     "connections": 14,
-    "found": 14,
-    "right kind": 14,
+    "found": 8,
+    "right kind": 8,
     "alert": true
    },
-   "own far: bot 10.30.0.223": {
-    "kind": "control",
-    "connections": 184,
-    "found": 184,
-    "right kind": 184,
+   "own lab: 130: sqlmap --batch --flush-session --le": {
+    "kind": "web",
+    "connections": 8,
+    "found": 7,
+    "right kind": 7,
     "alert": true
    },
-   "own far: bot 10.30.0.224": {
-    "kind": "control",
-    "connections": 18,
-    "found": 18,
-    "right kind": 18,
+   "own lab: 131: hping3 -q -S -p 443 -i u400 --rand-": {
+    "kind": "dos",
+    "connections": 53679,
+    "found": 53679,
+    "right kind": 53679,
     "alert": true
    },
-   "own far: bot 10.30.0.225": {
-    "kind": "control",
-    "connections": 115,
-    "found": 113,
-    "right kind": 113,
+   "own lab: 132: nmap -n -sS --scan-delay 300ms --to": {
+    "kind": "scan",
+    "connections": 151,
+    "found": 146,
+    "right kind": 146,
     "alert": true
    },
-   "own far: bot 10.30.0.226": {
-    "kind": "control",
+   "own lab: 133: medusa -h 10.30.0.11 -u admin -P /t": {
+    "kind": "guessing",
     "connections": 8,
     "found": 8,
     "right kind": 8,
     "alert": true
    },
-   "own far: bot 10.30.0.227": {
+   "own lab: bot 10.30.0.211": {
     "kind": "control",
-    "connections": 184,
-    "found": 164,
-    "right kind": 164,
+    "connections": 104,
+    "found": 99,
+    "right kind": 99,
     "alert": true
    },
-   "own far: bot 10.30.0.228": {
+   "own lab: bot 10.30.0.212": {
     "kind": "control",
-    "connections": 8,
-    "found": 8,
-    "right kind": 8,
+    "connections": 39,
+    "found": 38,
+    "right kind": 38,
     "alert": true
    },
-   "own far: bot 10.30.0.229": {
+   "own lab: bot 10.30.0.213": {
     "kind": "control",
-    "connections": 131,
-    "found": 131,
-    "right kind": 131,
+    "connections": 55,
+    "found": 40,
+    "right kind": 37,
     "alert": true
    },
-   "own far: bot 10.30.0.230": {
+   "own lab: bot 10.30.0.214": {
     "kind": "control",
-    "connections": 206,
-    "found": 206,
-    "right kind": 206,
+    "connections": 16,
+    "found": 16,
+    "right kind": 16,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.215": {
+    "kind": "control",
+    "connections": 92,
+    "found": 92,
+    "right kind": 92,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.216": {
+    "kind": "control",
+    "connections": 38,
+    "found": 38,
+    "right kind": 38,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.217": {
+    "kind": "control",
+    "connections": 20,
+    "found": 17,
+    "right kind": 17,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.218": {
+    "kind": "control",
+    "connections": 51,
+    "found": 49,
+    "right kind": 49,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.219": {
+    "kind": "control",
+    "connections": 10,
+    "found": 7,
+    "right kind": 7,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.220": {
+    "kind": "control",
+    "connections": 13,
+    "found": 13,
+    "right kind": 13,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.221": {
+    "kind": "control",
+    "connections": 24,
+    "found": 22,
+    "right kind": 22,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.222": {
+    "kind": "control",
+    "connections": 30,
+    "found": 29,
+    "right kind": 29,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.223": {
+    "kind": "control",
+    "connections": 141,
+    "found": 135,
+    "right kind": 135,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.224": {
+    "kind": "control",
+    "connections": 34,
+    "found": 27,
+    "right kind": 26,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.225": {
+    "kind": "control",
+    "connections": 151,
+    "found": 151,
+    "right kind": 151,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.226": {
+    "kind": "control",
+    "connections": 9,
+    "found": 0,
+    "right kind": 0,
+    "alert": false
+   },
+   "own lab: bot 10.30.0.227": {
+    "kind": "control",
+    "connections": 32,
+    "found": 32,
+    "right kind": 32,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.228": {
+    "kind": "control",
+    "connections": 200,
+    "found": 199,
+    "right kind": 199,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.229": {
+    "kind": "control",
+    "connections": 60,
+    "found": 59,
+    "right kind": 59,
+    "alert": true
+   },
+   "own lab: bot 10.30.0.230": {
+    "kind": "control",
+    "connections": 83,
+    "found": 82,
+    "right kind": 82,
     "alert": true
    }
-  },
-  "strangers": {
-   "addresses": 66,
-   "visits": 125,
-   "noticed": 106
   }
  }
 }

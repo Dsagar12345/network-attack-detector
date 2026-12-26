@@ -150,6 +150,18 @@ def test_health(store, page):
     assert page.get("/health").status_code == 503 and "has been silent since" in page.get("/").text
 
 
+def test_what_a_person_said_is_remembered(store, page):
+    """If a monitoring program looks like a bot, somebody has to say so only once."""
+    page.post(f"/alert/{fill(store).id}", data={"verdict": "harmless", "note": "our monitoring"})
+    same, other = fill(store), fill(store, target="10.0.0.99")
+    assert store.alert(same.id)["verdict"] == "harmless" and store.alert(same.id)["note"] == "our monitoring"
+    assert store.alert(other.id)["verdict"] is None, "that is something else"
+    assert "One alert is waiting" in page.get("/").text
+    assert [alert["id"] for alert in store.unsent(before=2e9)] == [other.id], "Splunk doesn't get it either"
+    page.post(f"/alert/{same.id}", data={"verdict": "attack", "note": ""})
+    assert store.alert(fill(store).id)["verdict"] is None, "the latest answer counts"
+
+
 def test_metrics(store, page):
     fill(store)
     text = page.get("/metrics").text

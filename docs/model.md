@@ -34,13 +34,13 @@ These are the ones that help the model most. A share of 10% means that a tenth o
 | Network | What it is | Where it comes from |
 | --- | --- | --- |
 | 2017 | An office with 14 computers, attacked over five days | [CICIDS2017](https://www.unb.ca/cic/datasets/ids-2017.html), 52 GB of recorded packets |
-| 2018 | A company with hundreds of computers in Amazon's cloud, attacked over nine days | [CSE-CIC-IDS2018](https://www.unb.ca/cic/datasets/ids-2018.html), one recording for each computer. I used the attacked computers and 40 others of each day. |
-| Own | Two servers, 90 people, 14 harmless programs, 20 bots and four attackers with 59 different attacks | [training/lab](../training/lab), recorded twice: once with everybody close together, and once with most of them far away |
+| 2018 | A company with hundreds of computers in Amazon's cloud, attacked over ten days | [CSE-CIC-IDS2018](https://www.unb.ca/cic/datasets/ids-2018.html), one recording for each computer. I used the attacked computers and 40 others of each day. One day is missing, because its file can't be read piece by piece over the internet. |
+| Own | Two servers, 90 people, 17 harmless programs, 20 bots and four attackers with 59 different attacks | [training/lab](../training/lab), recorded for 30 minutes |
 | Prague | Harmless traffic only: people visit hundreds of websites, one shares files, one chats for 22 hours. **Only for the test.** | [The Stratosphere lab](https://www.stratosphereips.org/datasets-normal) of the Czech Technical University |
 
 The labels of 2017 and 2018 have many mistakes. I used the times and addresses that [Liu, Engelen and others](https://intrusion-detection.distrinet-research.be/CNS2022/) corrected, and left out what stays unclear: calls that got nowhere, and what an attacker's computer does besides attacking.
 
-Those two networks have almost no harmless visitors who come from outside, no monitoring programs and no backups. An office like that doesn't exist, and a detector that only knows it would take all of these for attacks. That's why I made a third one.
+Those two networks have almost no harmless visitors who come from outside, no monitoring programs and no backups. A detector that only knows them would take all of these for attacks. That's why I made a third one. Its computers move around: every few minutes, they are either next to the servers, or up to 300 milliseconds away. The model also learns from each of them as if there were no others, because many networks are quiet.
 
 ### Real attackers
 
@@ -90,9 +90,8 @@ From 2% on, the page warns you. Then the model doesn't know networks like yours,
 pip install -r requirements-training.txt
 python -m training.dataset 2017 Monday          # and so on, five days
 python -m training.dataset 2018 Friday-16-02-2018    # and so on, nine days
-training/lab/record.sh data                     # on Linux, takes an hour
-python -m training.dataset own near
-python -m training.dataset own far
+training/lab/record.sh data                     # on Linux, takes 40 minutes
+python -m training.dataset own lab
 python -m training.train
 ```
 

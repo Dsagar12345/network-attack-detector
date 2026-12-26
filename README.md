@@ -109,7 +109,7 @@ Only watch networks that are yours, or where you have permission. Nobody's messa
 - **"address already in use" or "port is already allocated".** Something else uses port 8090. Change the first 8090 in [docker-compose.yml](docker-compose.yml) to another number.
 - **An attack raises no alert.** If the same attack was less than ten minutes ago, it was added to the old alert. The page shows it there.
 - **The page says that packets were lost.** The computer is too slow for this network, or busy with something else. The detector doesn't see everything then.
-- **There is an alert for something harmless.** Open the alert and choose "It was harmless". The page then counts it as a false alarm, so you see how many there are.
+- **There is an alert for something harmless.** Open the alert and choose "It is harmless". The detector remembers that, and doesn't ask you about the same thing again.
 
 ## What is in the repo
 

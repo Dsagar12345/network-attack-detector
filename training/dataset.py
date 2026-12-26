@@ -187,24 +187,28 @@ def only(address, packets):
     return (packet for packet in packets if raw in (packet[1][26:30], packet[1][30:34]))
 
 
-def everybody_alone(packets):
-    """The packets of each computer of my own network, as if it had the servers for itself: {place: packets}
+def quiet_networks(packets):
+    """Reads my own recording as if it came from many small networks: {place: its packets}
 
-    There, many people use the same servers at the same time. In a quiet network, a server may have a
-    single visitor, and without this, the model would find that suspicious.
+    In the recording, 130 computers use the same servers at the same time. In a quiet network, a
+    server may have a single visitor, and without this, the model would find that suspicious. So
+    there is one place for each computer that has the servers for itself, and there are five offices
+    where people, programs and bots share one address, as behind the router at home.
 
-    Two are missing. The floods from 203 are too big for the memory, so main() reads them on its own.
-    And 61 to 65 are the monitoring programs. Somebody who calls a service every few seconds, which
-    nobody else uses, looks exactly like a bot. Then it is right to raise an alert and let a person decide.
+    The floods from 203 are too big for the memory, so main() reads them on its own.
     """
     servers = {socket.inet_aton(f"10.30.0.{last}") for last in (10, 11, 250)}
-    others = {socket.inet_aton(f"10.30.0.{last}") for last in (2, 203, 61, 62, 63, 64, 65)}
     places = collections.defaultdict(list)
-    for packet in packets:
-        source, target = packet[1][26:30], packet[1][30:34]
-        client = target if source in servers else source
-        if client[:3] == b"\x0a\x1e\x00" and client not in others and {source, target} & servers:
-            places[f"only {socket.inet_ntoa(client)}"].append(packet)
+    for time_, frame, length in packets:
+        outwards = frame[30:34] in servers
+        client = frame[26:30] if outwards else frame[30:34]
+        if client[:3] != b"\x0a\x1e\x00" or client[3] in (2, 203) or (not outwards and frame[26:30] not in servers):
+            continue
+        places[f"only {socket.inet_ntoa(client)}"].append((time_, frame, length))
+        if not 201 <= client[3] <= 204:  # the attackers
+            office = client[:3] + bytes([51 + client[3] % 5])
+            frame = frame[:26] + office + frame[30:] if outwards else frame[:30] + office + frame[34:]
+            places[f"office {office[3]}"].append((time_, frame, length))
     return places
 
 
@@ -264,7 +268,7 @@ def main():
             for place, view in views.items()
         }
         with open(recording, "rb") as file:
-            quiet = everybody_alone(download.read(file))
+            quiet = quiet_networks(download.read(file))
         recordings |= {place: (lambda packets=packets: packets) for place, packets in quiet.items()}
         data = build(recordings, lambda rows: label_own(rows, steps), args.most, name)
     elif args.network == "prague":

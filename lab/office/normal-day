@@ -9,11 +9,11 @@ asha() { sshpass -p "${2:-kT7-pLz4-wQx}" ssh -o StrictHostKeyChecking=no -o LogL
 echo "A monitoring program asks the website every 10 seconds whether it is still there."
 (for _ in $(seq 12); do curl -s -o /dev/null http://server/; sleep 10; done) &
 
-echo "Twelve people look at the website."
-for person in $(seq 12); do
+echo "All day long, people look at the website."
+(for person in $(seq 24); do
     (for visit in index prices contact login; do page $visit; sleep $((RANDOM % 6 + 1)); done) &
-    sleep 1
-done
+    sleep 5
+done; wait) &
 
 echo "Three of them download the catalogue."
 for _ in 1 2 3; do curl -s -o /dev/null http://server/catalogue.pdf & sleep 2; done

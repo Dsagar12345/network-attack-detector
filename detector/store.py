@@ -58,8 +58,20 @@ CREATE TABLE IF NOT EXISTS sensor (name TEXT PRIMARY KEY, value NOT NULL);
 """
 
 NEW_ALERT = """
-INSERT INTO alerts (kind, source, target, port, first_seen, last_seen, raised, connections, score, detail, reasons)
-VALUES (:kind, :source, :target, :port, :first_seen, :last_seen, :raised, :connections, :score, :detail, :reasons)
+INSERT INTO alerts (
+    kind, source, target, port, first_seen, last_seen, raised, connections, score, detail, reasons, verdict, note
+) VALUES (
+    :kind, :source, :target, :port, :first_seen, :last_seen, :raised, :connections, :score, :detail, :reasons,
+    :verdict, :note
+)
+"""
+
+# What a person said about the same thing the last time.
+LAST_VERDICT = """
+SELECT verdict, note FROM alerts
+WHERE verdict IS NOT NULL AND kind = :kind AND source = :source
+  AND (kind = 'scan' OR (target = :target AND port = :port))
+ORDER BY id DESC LIMIT 1
 """
 
 SAME_ALERT = """
@@ -68,6 +80,8 @@ SET source = :source, target = :target, port = :port, last_seen = :last_seen,
     connections = :connections, score = :score, detail = :detail, reasons = :reasons
 WHERE id = :id
 """
+
+UNSENT = "SELECT * FROM alerts WHERE sent IS NULL AND raised < ? AND verdict IS NOT 'harmless' ORDER BY raised"
 
 EVIDENCE = "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 
@@ -145,7 +159,9 @@ class Store:
         with self.open() as database:
             for alert, row, evidence in changes:
                 if alert.id is None:
-                    alert.id = database.execute(NEW_ALERT, row).lastrowid
+                    last = database.execute(LAST_VERDICT, row).fetchone()
+                    known = last if last and last["verdict"] == "harmless" else {"verdict": None, "note": None}
+                    alert.id = database.execute(NEW_ALERT, row | dict(known)).lastrowid
                 else:
                     database.execute(SAME_ALERT, row | {"id": alert.id})
                 database.executemany(EVIDENCE, [(alert.id, *one) for one in evidence])
@@ -206,7 +222,7 @@ class Store:
 
     def unsent(self, before: float) -> list[dict[str, Any]]:
         with self.open() as database:
-            rows = database.execute("SELECT * FROM alerts WHERE sent IS NULL AND raised < ? ORDER BY raised", [before])
+            rows = database.execute(UNSENT, [before])
             return [self._alert(row) for row in rows]
 
     def sent(self, number: int) -> None:
