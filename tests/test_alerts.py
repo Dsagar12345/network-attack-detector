@@ -50,6 +50,15 @@ def test_flood_from_many_addresses_is_one_alert():
     assert len(alert.sources) == 40 and "40 addresses" in alert.detail()
 
 
+def test_leftovers_of_a_flood_are_no_new_alert():
+    """An overloaded server answers strangely, and then some calls look like another kind of attack."""
+    flood = [(i / 100, "dos", "a", "website", 80) for i in range(400)]
+    assert len(feed(flood + [(10 + i, "guessing", "a", "website", 80) for i in range(5)])) == 1
+    assert len(feed(flood + [(10 + i, "guessing", "b", "website", 80) for i in range(5)])) == 2, "somebody else"
+    assert len(feed(flood + [(10 + i, "guessing", "a", "website", 22) for i in range(5)])) == 2, "another service"
+    assert len(feed(flood + [(100 + i, "guessing", "a", "website", 80) for i in range(5)])) == 2, "much later"
+
+
 def test_after_a_break_it_is_a_new_alert():
     first = [(i, "scan", "a", "b", i) for i in range(5)]
     assert len(feed(first + [(when + QUIET / 2, *rest) for when, *rest in first])) == 1

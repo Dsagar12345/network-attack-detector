@@ -11,6 +11,7 @@ from typing import Any, ClassVar
 ENOUGH = 3  # so many suspicious connections ...
 WITHIN = 600  # ... in so many seconds make an alert
 QUIET = 600  # after so many quiet seconds, the same thing is a new alert
+FLOODED = 60  # so many seconds after the last flood, a server may still answer strangely
 
 
 @dataclass(frozen=True)
@@ -159,6 +160,9 @@ class Alerts:
     ) -> Alert | None:
         """The alert that this connection belongs to, or None as long as there are too few."""
         key = self.belongs_to(kind, source, target, port)
+        flood = self.active.get(("dos", target))
+        if flood and time - flood.last <= FLOODED and source in flood.sources and port in flood.ports:
+            key = "dos", target  # the server is so busy that other calls to it look strange too
         alert = self.active.get(key)
         if alert and time - alert.last <= self.quiet:
             alert.add(time, source, target, port, item, silent, sent)
