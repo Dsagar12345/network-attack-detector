@@ -4,7 +4,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: [detector/**, model/**, tests/recordings/**, requirements.txt, .github/workflows/website.yml]
+    paths: [detector/**, model/**, rules/**, tests/recordings/**, requirements.txt, .github/workflows/website.yml]
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Let the detector watch the recordings, one after the other
         run: |
-          python -m detector.watch tests/recordings/{0,1,2,3,4,5}-*.pcap.gz --database lab.db
+          python -m detector.watch tests/recordings/{0,1,2,3,4,5,6}-*.pcap.gz --database lab.db
           python -m detector.page --database lab.db --export site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

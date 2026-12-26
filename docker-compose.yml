@@ -19,7 +19,7 @@ services:
     build: .
     image: network-attack-detector
     container_name: detector-sensor
-    command: python -m detector.watch eth0 --database /data/detector.db
+    command: python -m detector.watch eth0 --database /data/detector.db --rules /app/rules --rules /data/rules
     network_mode: service:server
     environment: &time
       TZ: Asia/Kolkata
@@ -53,6 +53,18 @@ services:
       interval: 5s
       start_period: 60s
     restart: unless-stopped
+
+  # Gets the rules of the community, if you want them: docker compose run --rm update
+  update:
+    image: network-attack-detector
+    pull_policy: never
+    command: python -m detector.update --to /data/rules
+    profiles: [update]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    volumes:
+      - detector-data:/data
 
   # The attacker.
   kali:

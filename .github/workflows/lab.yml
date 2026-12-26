@@ -1,11 +1,11 @@
-# Builds the whole lab on GitHub's machine, lets an ordinary day go by, runs the five attacks,
+# Builds the whole lab on GitHub's machine, lets an ordinary day go by, runs the six attacks,
 # and checks that each one raises its alert. It takes about ten minutes.
 name: Lab
 
 on:
   push:
     branches: [main]
-    paths: [detector/**, model/**, lab/**, Dockerfile, docker-compose.yml, requirements.txt, .github/workflows/lab.yml]
+    paths: [detector/**, model/**, rules/**, lab/**, Dockerfile, docker-compose.yml, requirements.txt, .github/workflows/lab.yml]
   schedule:
     - cron: "30 3 * * 1"          # Mondays at 9:00 in India, to notice when a new version of a tool breaks something
   workflow_dispatch:
@@ -27,9 +27,9 @@ jobs:
           docker compose up --detach --wait
       - name: An ordinary day at the office
         run: docker compose exec -T office normal-day
-      - name: The five attacks
+      - name: The six attacks
         run: |
-          for number in 1 2 3 4 5; do
+          for number in 1 2 3 4 5 6; do
             docker compose exec -T kali attack $number
             sleep 20
           done

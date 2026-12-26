@@ -14,6 +14,7 @@ ATTACKS = {
     3: ("Password guessing", "guessing"),
     4: ("Remote control", "control"),
     5: ("Denial of service", "dos"),
+    6: ("Attack on known weaknesses", "exploit"),
 }
 KALI = "10.20.0.30"
 
