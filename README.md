@@ -2,54 +2,71 @@
 
 [![Tests](https://github.com/Dsagar12345/network-attack-detector/actions/workflows/tests.yml/badge.svg)](https://github.com/Dsagar12345/network-attack-detector/actions/workflows/tests.yml)
 
-A sensor that watches a network and raises an alert when somebody attacks. It never looks inside the messages. A machine learning model decides from their size, timing and direction, so it works for encrypted connections too.
+A sensor that watches a network and raises an alert when somebody attacks. It has two ways to notice that:
 
-One command starts it in Docker, together with a small network to try it on: a server, an office, and an attacker with five attacks.
+- **Rules read what is said.** They know 456 weaknesses that attackers really use, like Log4Shell, and what an attack on each of them looks like. The detector also understands the 53,000 free rules of [Suricata](https://suricata.io)'s community.
+- **A machine learning model looks from outside**, at the size, timing and direction of the packets. It learned from almost 400 million of them, and it works for encrypted connections too.
 
-![The page with one alert for each of the five attacks](docs/alerts.png)
+One command starts it in Docker, together with a small network to try it on: a server, an office, and an attacker with six attacks.
 
-It is the counterpart to my [Active Directory lab](https://github.com/Dsagar12345/ad-attack-detection-lab). That one finds attackers in Windows logs, with rules that I wrote. This one finds them on the network, with a model that learned from almost 400 million packets.
+![The page with one alert for each of the six attacks](docs/alerts.png)
+
+It is the counterpart to my [Active Directory lab](https://github.com/Dsagar12345/ad-attack-detection-lab). That one finds attackers in Windows logs. This one finds them on the network.
 
 ## Results
 
 <!-- results -->
 | Attack | Caught | Alert after | What the alert said |
 | --- | --- | ---: | --- |
-| 1. Port scan | yes | 2 s | 10.20.0.30 tried 10,000 ports of 10.20.0.10 in less than a second. 10,000 of 10,000 calls got no data back. |
-| 2. Attack on the website | yes | 2 s | 10.20.0.30 sent about 4,615 requests to port 80 (web) of 10.20.0.10 in less than a second, over 68 connections. |
-| 3. Password guessing | yes | 22 s | 10.20.0.30 called port 22 (SSH) of 10.20.0.10 13 times in 54 s. |
-| 4. Remote control | yes | 13 s | 10.20.0.10 keeps calling 10.20.0.30, port 8000: 25 times in 2 min. |
-| 5. Denial of service | yes | 23 s | 10.20.0.30 called port 80 (web) of 10.20.0.10 900 times in 91 s. 532 of these calls got no data back. |
+| 1. Port scan | yes | 2 s | 10.20.0.30 tried 10,000 ports of 10.20.0.10 in 21 s. 10,000 of 10,001 calls got no data back. |
+| 2. Attack on the website | yes | 1 s | 10.20.0.30 sent about 4,615 requests to port 80 (web) of 10.20.0.10 in less than a second, over 55 connections. |
+| 3. Password guessing | yes | 20 s | 10.20.0.30 called port 22 (SSH) of 10.20.0.10 14 times in 57 s. |
+| 4. Remote control | yes | 12 s | 10.20.0.10 keeps calling 10.20.0.30, port 8000: 25 times in 2 min. |
+| 5. Denial of service | yes | 23 s | 10.20.0.30 called port 80 (web) of 10.20.0.10 761 times in 60 s. 553 of these calls got no data back. |
+| 6. Attack on known weaknesses | yes | 0 s | 10.20.0.30 attacked port 80 (web) of 10.20.0.10 6 times in 2 s: CVE-2021-41773, CVE-2021-44228, CVE-2014-6271 and 3 others. CVE-2021-41773 worked on port 8080. |
 
-The ordinary work at the office raised no alerts. In total, the sensor saw 12,161 connections (62,790 packets, 159 MB). Measured on 26 December 2026.
+The ordinary work at the office raised no alerts. In total, the sensor saw 12,155 connections (62,713 packets, 159 MB). Measured on 26 December 2026.
 <!-- end results -->
 
 "Alert after" counts from the start of the attack. The lab's attacks weren't in the training. The model learned from other tools or other settings, in other networks.
 
-This is one alert. Each small picture is one of the connections that the model found suspicious, with a bar for every packet. Password guessing looks like the same conversation, again and again:
+This is the alert about the known weaknesses. The attacker tried five of them on the website, which has none. But somebody forgot an old Apache on port 8080, and there, one of them worked. So this is the alert that a person should look at first:
 
-![The alert about password guessing, with the shape of each connection](docs/alert.png)
+![The alert about known weaknesses, with what was asked and what the server said](docs/alert.png)
 
 ## How it works
 
 ```mermaid
 flowchart LR
     network["<b>Network</b><br/>every packet"] --> meter["<b>1. Meter</b><br/>packets into<br/>connections"]
-    meter --> numbers["<b>2. Numbers</b><br/>41 for each<br/>connection"]
-    numbers --> model["<b>3. Model</b><br/>200 decision<br/>trees vote"]
-    model --> alerts["<b>4. Alerts</b><br/>3 suspicious ones<br/>in 10 minutes"]
+    meter -->|what was said| rules["<b>2. Rules</b><br/>for known<br/>attacks"]
+    meter -->|41 numbers| model["<b>3. Model</b><br/>200 decision<br/>trees vote"]
+    rules --> alerts["<b>4. Alerts</b><br/>one for each<br/>attack"]
+    model --> alerts
     alerts --> page["<b>Page</b>"]
     alerts --> splunk["<b>Splunk</b>"]
 ```
 
-1. **The meter** puts the packets of each connection together, and notes for each one how big it was, when it came and who sent it. It is written in plain Python, and it still goes through more than 500,000 packets a second on one processor core.
-2. **41 numbers** describe a connection, for example how much the packet sizes vary. 11 of them are about what happened around it: how many computers did the same address call in the last minute? How regular are its calls? The model gets no address, no port and no time of day, because it would only learn those of the training data by heart.
-3. **A random forest** says which kind of attack this is, or that it is harmless. It is an old and simple kind of model, but [two neural networks weren't clearly better](#which-model-is-the-best).
-4. **An alert** needs three suspicious connections within ten minutes. Everything that follows goes into the same alert, so an attack with 60,000 connections is one alert and not 60,000.
+1. **The meter** puts the packets of each connection together, and notes for each one how big it was, when it came and who sent it. It also puts together what was said, and understands websites, DNS, mail, file sharing and the beginning of encrypted connections.
+2. **The rules** say what a known attack looks like. They also read the answer, so the alert says whether the attack worked. [docs/rules.md](docs/rules.md) explains where the rules come from, and what is different from Suricata.
+3. **The model** gets no words, only 41 numbers about each connection, for example how much the packet sizes vary. 11 of them are about what happened around it: how many computers did the same address call in the last minute? How regular are its calls? It is a random forest, an old and simple kind of model, but [two neural networks weren't clearly better](#which-model-is-the-best).
+4. **The alerts.** A rule that is sure about an attack raises one at once. The model needs three suspicious connections within ten minutes. Everything that belongs together is one alert, so an attack with 60,000 connections is one alert and not 60,000.
 
-The page shows for each alert what happened, which numbers made the model suspicious, and what to do first. [docs/attacks.md](docs/attacks.md) explains the five kinds of attack, and what the detector misses.
+The page shows for each alert what happened, how urgent it is, why the detector thinks so, and what to do first. [docs/attacks.md](docs/attacks.md) explains the kinds of attack, and what the detector misses.
 
 Other programs get the alerts from `/api/alerts`. `/metrics` is for Prometheus, and `/health` says whether the sensor is still alive. The sensor has only one right, which is to read packets, and nothing can connect to it.
+
+## How good are the rules?
+
+| Test | Result |
+| --- | --- |
+| Does every rule notice its own attack? | Yes, all 513. The 44 others notice that an attack has worked |
+| 1,040,240 harmless requests to 692 websites | No alert |
+| 24 hours of harmless traffic from Prague, with 53,000 rules | No alert. The real Suricata raised 3,935 with the same rules |
+| Recordings of 42 computers with real malware | Every attack that the real Suricata found with the same rules was found here too |
+| CISA's list of 1,867 weaknesses that attackers use | My rules know 456 of them, and 125 of these have no free rule elsewhere |
+
+Many of the other weaknesses on this list can't be seen on the network, because they are in programs like Office or Windows. [docs/rules.md](docs/rules.md#how-they-were-tested) has the details, also about what went wrong at first.
 
 ## Which model is the best?
 
@@ -77,7 +94,9 @@ None of them is good enough for a network that it doesn't know, because a third 
 - **The public datasets aren't enough.** They have almost no harmless visitors from outside, so a model that only knows them takes visitors for attackers. In my own network, the forest found a third of all harmless connections suspicious, and the dense network half of them. That is why I built and recorded a third network, with ordinary visitors, monitoring and backups.
 - **A model learns every mistake in its data.** At first, all harmless visitors in my network sent questions of about 150 bytes, and only the attack tools sent shorter ones. So the model learned that a short question is an attack. [How it was made](docs/how-it-was-made.md) has more mistakes like this, and how I found them.
 - **One good run proves nothing.** I thought that the detector was finished, because it had caught all five attacks several times. Then came a run in which the attack on the website went unnoticed. It had come a few seconds after the port scan, and the model had never seen an attacker who does two things in a row. So I gave it one to learn from. Then I recorded ten rounds in random order and with random pauses, six of them while the office was at work. All 50 attacks raised an alert of their own within 24 seconds, and nothing else did.
-- **Rules and models see different things.** [Suricata](https://suricata.io) is one of the best-known free detectors, and it works with rules. With 52,874 of them, it raised 47 alerts about four of the five attacks, and none on the ordinary day. It missed the denial of service. It reads the messages, so it can say which page was attacked. But if the messages are encrypted, it can't do that. A company should have both.
+- **Rules and models see different things.** The first version had only the model. I let it watch while somebody looked for known weaknesses, one request after the other, and it noticed nothing. Suricata has only rules, and it missed the denial of service, because every single visit was harmless. So this detector has both now.
+- **The answer says more than the question.** Every server on the internet gets attacks on known weaknesses all day long, and almost all of them fail. A detector that reports them all the same way is soon ignored. This one reads what the server answered, and only an attack that worked is urgent.
+- **A rule needs harmless requests even more than attacks.** All my rules noticed their attacks from the beginning. But four of them also raised alerts about ordinary websites, and I only found that with a million harmless requests.
 - **The model's program called home.** ONNX Runtime, which runs the model, [sends usage data to Microsoft](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) by default. A sensor that watches a private network shouldn't call anybody. So this is off, and a test checks it.
 
 ## Run it
@@ -101,11 +120,13 @@ docker compose exec kali attack 2
 docker compose exec kali attack 3
 docker compose exec kali attack 4
 docker compose exec kali attack 5
+docker compose exec kali attack 6
 docker compose exec office report
 ```
 
 `normal-day` is ordinary work, which must not raise an alert. `report` compares the attacks with the alerts and updates the table above.
 
+- `docker compose run --rm update` gets the free rules of the community, about 53,000 of them. The sensor starts to use them within a minute. It needs 1 GB of memory then.
 - `docker compose stop` stops the lab, and `start-lab.cmd` starts it again.
 - `docker compose down -v` deletes the lab and its alerts.
 
@@ -124,9 +145,9 @@ python -m detector.watch "Wi-Fi"
 
 In a second terminal, start the page with `python -m detector.page`.
 
-`python -m detector.watch recording.pcap` goes through a recording instead, for example one from Wireshark.
+`python -m detector.watch recording.pcap` goes through a recording instead, for example one from Wireshark. `python -m detector.update` gets the rules of the community.
 
-Only watch networks that are yours, or where you have permission. Nobody's messages are read, but the page shows who talks to whom.
+Only watch networks that are yours, or where you have permission. The rules read what isn't encrypted, and an alert shows the request that it is about. With `--no-rules`, nothing is read. Then only the model decides.
 
 ### If something goes wrong
 
@@ -140,23 +161,26 @@ Only watch networks that are yours, or where you have permission. Nobody's messa
 
 | File or folder | What it is |
 | --- | --- |
-| [detector](detector) | The sensor and the page: `connections.py` is the meter, `features.py` the 41 numbers, `alerts.py` the rule for alerts |
+| [detector](detector) | The sensor and the page: `connections.py` is the meter, `text.py` understands what is said, `rules.py` finds known attacks, `model.py` asks the model, and `alerts.py` makes the alerts |
+| [rules](rules) | The rules for known attacks |
 | [model](model) | The trained model, and a card that says what it learned from |
-| [lab](lab), [docker-compose.yml](docker-compose.yml) | The network to try it on: the server, the office and the five attacks |
-| [training](training) | How the model was made: labels, models, comparison, and the network that I built to learn from |
+| [lab](lab), [docker-compose.yml](docker-compose.yml) | The network to try it on: the server, the office and the six attacks |
+| [training](training) | How the model and the rules were made: labels, models, comparison, the network that I built to learn from, and the program that writes the rules |
 | [tests](tests) | Recordings of the lab, and what the detector should say about them |
-| [docs](docs) | [The five kinds of attack](docs/attacks.md), [the model](docs/model.md) and [how it was made](docs/how-it-was-made.md) |
+| [docs](docs) | [The kinds of attack](docs/attacks.md), [the rules](docs/rules.md), [the model](docs/model.md), [what the research says](docs/research.md) and [how it was made](docs/how-it-was-made.md) |
 
-To run the tests: `pip install -r requirements.txt`, then `pip install -r requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, and once a week it starts the whole lab and runs all five attacks.
+To run the tests: `pip install -r requirements.txt`, then `pip install -r requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, also with a real Suricata next to them. Once a week, it starts the whole lab and runs all six attacks.
 
 ## Limits
 
-- **It only notices what looks unusual from outside.** A single request that breaks into a website looks like any other request, so it stays unnoticed. So does Heartbleed, which is one of the attacks in the test.
-- **It misses patient attackers.** Fewer than three suspicious connections in ten minutes never raise an alert.
+- **Inside an encrypted connection, only the model can help.** The rules read the greeting, and nothing after it. If a website is encrypted, connect the sensor behind the server that decrypts it.
+- **Something new has no rule.** The model may notice it, but only if it looks unusual from outside. A single request doesn't.
+- **It misses patient attackers.** The model needs three suspicious connections in ten minutes. Somebody who tries one password an hour stays unnoticed, and so does a program that calls its owner once a day. That comes next.
 - **A lone monitoring program looks like a bot.** If it is the only one to call a service every few seconds, it may raise an alert. Tell the detector once that it is harmless.
 - **Your network may be too different.** The model has learned from three networks, and yours is a fourth one. The page shows how often the model is unsure, and warns you if that is too often.
 - **It has never run in a real company.** I tested it in this lab and on recordings, some of them eight years old or more.
 - **It only sees what passes its network card.** On a laptop, that is the traffic of this laptop. To watch a whole network, it has to be connected to a mirror port of the switch.
+- **It isn't made for a big network.** With all rules, one processor core can read about 100 Mbit/s. A big Suricata reads a hundred times more.
 - **It doesn't block anything.** It tells a person, who decides.
 
 The attacks only work inside this lab, on computers and passwords made for it. Never try them on a network that isn't yours.

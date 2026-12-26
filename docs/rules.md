@@ -49,7 +49,7 @@ Suricata reports every rule that is true. With all free rules, that makes thousa
 
 - **Only what is certainly an attack raises an alert.** The community says about each of its rules how sure and how serious it is. The weak ones are only hints here. If there is an alert about the same two computers, its page shows them, because they may explain it.
 - **One attacker is one alert.** An attack tool tries hundreds of weaknesses in a minute. That is one alert with a list, not hundreds.
-- **It says whether the attack worked.** The detector also reads what the server answered. If it said "not found" to everything, there is time until tomorrow. If the answer has the list of all users, it is urgent. These two look the same in most detectors, and somebody has to find out.
+- **It says whether the attack worked.** The detector also reads what the server answered. If it said "not found" to everything, there is time until tomorrow. If the answer has the list of all users, it is urgent. In Suricata, both raise the same alert about the same request, and a person has to find out the rest.
 - **It says why it matters.** The alert shows since when attackers use this weakness, whether ransomware uses it, and its number in MITRE ATT&CK.
 - **The rules aren't alone.** The model looks at the same connections, also at the encrypted ones.
 
@@ -58,13 +58,14 @@ This is what both have, and what is missing here:
 | | Suricata | This detector |
 | --- | --- | --- |
 | Rules in Suricata's language | all | 99.7% of the community's |
-| Understands what is said on any port | yes | yes: web, DNS, TLS, SSH, mail, FTP, Windows file sharing, Remote Desktop |
+| Takes apart what is said, on any port | about 20 languages | websites, DNS and the beginning of TLS |
+| Only recognises | | SSH, mail, FTP, Windows file sharing and Remote Desktop |
 | Recognises programs by how they encrypt (JA3, JA4) | yes | yes |
 | Lists of bad addresses | yes | yes |
 | "So many times in so many seconds" | yes | yes |
 | Remembers what happened before on a connection | yes | yes |
 | New rules without a break | yes | yes |
-| Groups alerts, and says whether an attack worked | no | **yes** |
+| Makes one alert out of many, and says whether the attack worked | no | **yes** |
 | Finds attacks without a rule | no | **yes**, with the model |
 | Blocks attacks | yes | no. A person decides |
 | HTTP/2 and QUIC | yes | no |
@@ -99,7 +100,7 @@ These are the weaknesses on CISA's list, by the year in which they were added to
 | 2026 | 383 | 52 | 48 | 43 | 143 |
 | All years | 1,867 | 286 | 331 | 125 | 742 |
 
-The others can't be seen from here. Most of them are weaknesses in programs on a computer, like Windows, Office or a browser. Somebody has to open a file or a website for that, and it is usually encrypted.
+Many of the others can't be seen from here. They are in programs on a computer, like Windows, Office or a browser. Somebody has to open a file or a website for that, and it is usually encrypted.
 
 ## What went wrong
 
@@ -113,4 +114,4 @@ The others can't be seen from here. Most of them are weaknesses in programs on a
 
 - **Encrypted connections stay closed.** The rules can read the greeting: which website is called, who signed its certificate, and which program is calling. A company can put the sensor behind the server that decrypts everything.
 - **Whoever writes an attack differently enough isn't noticed.** The rules know the usual ways to hide something. There are others.
-- **Something new has no rule.** On average, a weakness is attacked before anybody has written a rule for it. That is what the model is for, and it isn't good at it yet: [it finds what is similar to what it knows](model.md#attacks-that-it-has-never-seen).
+- **Something new has no rule.** Some weaknesses are attacked before anybody has written a rule for them. That is what the model is for, and it isn't good at it yet: [it finds what is similar to what it knows](model.md#attacks-that-it-has-never-seen).
