@@ -239,7 +239,7 @@ class Learner:
     def new_model(self, lessons: list[Lesson]) -> dict[str, Any]:
         """Trains it, lets it take the exam, and says what came out of it."""
         attacks = sum(lesson.family > 0 for lesson in lessons)
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             new = pathlib.Path(folder)
             with np.load(self.original / "sample.npz") as sample:
                 save(train({key: sample[key] for key in sample.files}, lessons, self.trees), new / "detector.onnx")
@@ -272,7 +272,7 @@ class Learner:
         self.to.mkdir(parents=True, exist_ok=True)
         for name in (card["file"], "card.json"):
             shutil.copyfile(new / name, self.to / f"{name}.new")
-            os.replace(self.to / f"{name}.new", self.to / name)
+            replace(self.to / f"{name}.new", self.to / name)
         for old in self.to.glob("*.onnx"):
             if old.name != card["file"]:
                 with contextlib.suppress(OSError):  # on Windows, the sensor may still be reading it
@@ -280,6 +280,16 @@ class Learner:
 
     def forget(self) -> None:
         shutil.rmtree(self.to, ignore_errors=True)
+
+
+def replace(new: pathlib.Path, old: pathlib.Path) -> None:
+    for patience in range(20, -1, -1):
+        try:
+            return os.replace(new, old)
+        except PermissionError:  # Windows doesn't replace a file while somebody reads it
+            if not patience:
+                raise
+            time.sleep(0.05)
 
 
 def say(report: dict[str, Any]) -> str:
