@@ -129,12 +129,54 @@ def test_changing_ones_mind_and_forgetting(store, original, tmp_path):  # noqa: 
     assert not learner.lessons() and learner.look() and not (tmp_path / "model").exists()
 
 
+def test_the_sensor_takes_over_a_new_model(store, original, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(watch, "MODEL", original)
+    learned, said = tmp_path / "model", []
+    sensor = watch.Sensor(watch.Detector(watch.find_model(learned)), store, "eth0", said.append, learned)
+    judged(store, some(300, 60), "attack")
+    learner = Learner(store, learned, original, trees=5)
+    learner.look()
+    sensor.look_for_model()
+    sensor.look_for_model()
+    sensor.save()
+    assert store.sensor()["learned"] == 1
+    store.forget_lessons()
+    learner.look()
+    sensor.look_for_model()
+    assert said == ["The model has learned from 1 decision.", "The model is the original one again."]
+
+
+def test_a_training_that_was_stopped_is_not_repeated_for_ever(store, original, tmp_path, monkeypatch):  # noqa: F811
+    """If the computer has too little memory, Linux stops the program, and Docker starts it again."""
+
+    def killed(*_):
+        raise KeyboardInterrupt
+
+    judged(store, some(300, 60), "attack")
+    monkeypatch.setattr(learn, "train", killed)
+    with pytest.raises(KeyboardInterrupt):
+        Learner(store, tmp_path / "model", original).look()
+    assert store.trainings()[0]["report"]["begun"]
+    again = Learner(store, tmp_path / "model", original)
+    assert not again.look() and "has stopped the training" in store.trainings()[0]["report"]["why"]
+    monkeypatch.undo()
+    judged(store, some(300, 60, seed=1), "attack")
+    assert Learner(store, tmp_path / "model", original, trees=5).look() and store.trainings()[0]["report"]["used"]
+    assert len(store.trainings()) == 2
+
+
+def test_only_the_latest_decisions_count(store, original, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("detector.store.LESSONS", 3)
+    numbers = [judged(store, some(300, 60, seed=i), "attack") for i in range(5)]
+    assert [lesson.alert for lesson in Learner(store, tmp_path / "model", original).lessons()] == numbers[-3:]
+
+
 def test_what_the_detector_has_decided_itself_teaches_nothing(store, original, tmp_path):  # noqa: F811
     first = fill(store)
     store.decide(first.id, "harmless", "", "2099-01-01", now=time.time() - 3600)
     fill(store)
     assert [alert["repeats"] for alert in store.alerts()].count(first.id) == 1
-    assert len(store.lessons()) == 1
+    assert len(store.judged()) == 1
 
 
 def test_an_exam_is_about_attacks_and_false_alerts():
@@ -181,9 +223,13 @@ def test_the_sensor_uses_only_a_model_that_fits(store, original, tmp_path, monke
     assert "learned" in watch.find_model(tmp_path / "model").card
     assert "learned" not in watch.find_model(None).card and "learned" not in watch.find_model(tmp_path / "other").card
     (file,) = (tmp_path / "model").glob("*.onnx")
+    now = watch.find_model(tmp_path / "model")
+    assert watch.find_model(tmp_path / "model", now) is now, "it isn't read again"
     file.write_bytes(file.read_bytes() + b"more")
-    assert "learned" not in watch.find_model(tmp_path / "model").card
-    assert "This isn't the model that its card describes." in capsys.readouterr().err
+    for problem in ("This isn't the model that its card describes.", ""):  # it says so only once
+        assert "learned" not in watch.find_model(tmp_path / "model").card
+        assert problem in (said := capsys.readouterr().err) and bool(said) == bool(problem)
+    monkeypatch.setattr(watch, "REFUSED", set())
     monkeypatch.setattr(watch, "MODEL", FOLDER)
     assert "learned" not in watch.find_model(tmp_path / "model").card, "the program has a new original model"
 
@@ -195,19 +241,15 @@ def test_telling_the_detector_about_an_attack(tmp_path):
     with gzip.open(RECORDINGS / "3-password-guessing.pcap.gz", "rb") as file:
         sensor.recording(file)
     with store.open() as database:
-        rows = database.execute(
-            "SELECT source, target, port, begin, count(*) AS many FROM connections GROUP BY 1, 2, 3"
-        )
+        rows = database.execute("SELECT source, target, port, count(*) AS many FROM connections GROUP BY 1, 2, 3")
         most = max(rows, key=lambda row: row["many"])
         begin, end = database.execute("SELECT min(begin), max(begin) FROM connections").fetchone()
     number = store.tell("web", most["source"], begin, end, "It was in the log.", most["target"])
     alert = store.alert(number)
-    assert (
-        alert["verdict"] == "attack" and alert["told"] and alert["kind"] == "web" and alert["target"] == most["target"]
-    )
-    assert 0 < len(alert["evidence"]) <= 200 and [lesson[:3] for lesson in store.lessons()] == [
-        (number, "web", "attack")
-    ]
+    assert alert["verdict"] == "attack" and alert["told"] and alert["kind"] == "web"
+    assert alert["connections"] == most["many"] and alert["target"] == most["target"]
+    assert len(alert["evidence"]) == min(200, most["many"]) and store.judged() == [(number, "web", "attack")]
+    assert {len(one) for one in store.numbers(number)} == {4 * len(NAMES)}
     assert store.tell("web", "10.99.99.99", begin, end, "") is None
     assert store.tell("web", most["source"], begin - 1000, begin - 900, "") is None
 
@@ -222,7 +264,7 @@ def test_only_some_of_a_flood_is_kept(tmp_path):
     assert 0 < kept < detector.judged["connections"]
     alert = next(alert for alert in sensor.store.alerts() if alert["kind"] == "dos")
     sensor.store.decide(alert["id"], "attack", "")
-    assert len(sensor.store.lessons()[0][3]) == min(200, alert["connections"])
+    assert len(sensor.store.numbers(alert["id"])) == min(200, alert["connections"])
 
 
 # The page
@@ -235,8 +277,7 @@ def test_the_page_about_learning(store, page, original, tmp_path):  # noqa: F811
     Learner(store, tmp_path / "model", original, trees=5).look()
     text = page.get("/learned").text
     assert "The new model passed. It judges 1 of these 1 alerts like you." in text and "isn't running" not in text
-    assert "from 1 of your decisions" in page.get("/").text
-    assert page.post("/forget").status_code == 303 and not store.lessons()
+    assert page.post("/forget").status_code == 303 and not store.judged()
 
 
 def test_the_form_for_a_missed_attack(store, page):  # noqa: F811
@@ -257,5 +298,7 @@ def test_the_form_for_a_missed_attack(store, page):  # noqa: F811
         and "<script>" not in wrong.text.split("<main>")[1]
     )
     assert page.post("/missed", data=form | {"kind": "exploit"}).status_code == 422
+    assert page.post("/missed", data=form | {"begin": "0001-01-01T00:00"}).status_code in (303, 422)
+    assert page.post("/missed", data=form | {"begin": "yesterday"}).status_code == 422
     for path in ("/missed", "/forget"):
         assert page.post(path, data=form, headers={"Origin": "http://evil.example"}).status_code == 403

@@ -14,6 +14,7 @@ ENOUGH = 3  # so many suspicious connections ...
 WITHIN = 600  # ... in so many seconds make an alert
 QUIET = 600  # after so many quiet seconds, the same thing is a new alert
 CROWD = 10  # so many attackers get an alert of their own for the same target, and all others share one
+TARGETS = 1000  # so many attacked computers are kept for each alert
 
 
 @dataclass(frozen=True)

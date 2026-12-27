@@ -7,6 +7,7 @@ lets them do that at the same time.
 import contextlib
 import datetime
 import json
+import math
 import pathlib
 import sqlite3
 import time
@@ -14,7 +15,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
 from . import memory
-from .alerts import BY_RULES, KINDS, Alert
+from .alerts import BY_RULES, KINDS, TARGETS, Alert
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS alerts (
@@ -41,6 +42,10 @@ CREATE TABLE IF NOT EXISTS alerts (
     repeats     INTEGER,                   -- the alert whose verdict this one has taken over, or would have
     told        INTEGER NOT NULL DEFAULT 0 -- 1 if the detector had missed it, and a person told it
 );
+CREATE INDEX IF NOT EXISTS open_things ON alerts (thing) WHERE verdict IS NULL;
+CREATE INDEX IF NOT EXISTS judged_things ON alerts (thing) WHERE verdict IS NOT NULL AND repeats IS NULL;
+CREATE INDEX IF NOT EXISTS judged_kinds ON alerts (kind, verdict) WHERE verdict IS NOT NULL AND repeats IS NULL;
+CREATE INDEX IF NOT EXISTS attackers ON alerts (source) WHERE verdict = 'attack' AND repeats IS NULL;
 CREATE TABLE IF NOT EXISTS evidence (      -- some of the connections of each alert
     alert       INTEGER NOT NULL REFERENCES alerts (id) ON DELETE CASCADE,
     begin       REAL NOT NULL,
@@ -141,8 +146,14 @@ SET sent = CASE WHEN :urgent > urgent THEN NULL ELSE sent END,  -- if it got wor
 WHERE id = :id
 """
 
-# What a new decision could change: nobody has judged it, and it isn't a sample
-OPEN_OR_KNOWN = "SELECT * FROM alerts WHERE (verdict IS NULL) = (repeats IS NULL)"
+# What a new decision could change: alerts that have taken over a verdict, and open ones that could do so now.
+# A sample stays open.
+COULD_CHANGE = """
+SELECT * FROM alerts WHERE repeats IS NOT NULL AND verdict IS NOT NULL
+UNION ALL
+SELECT * FROM alerts WHERE repeats IS NULL AND verdict IS NULL
+  AND thing IN (SELECT thing FROM alerts WHERE until IS NOT NULL AND verdict = 'harmless' AND repeats IS NULL)
+"""
 # What a person has decided is kept for a year, because the detector learns from it.
 OLD_ALERTS = """
 DELETE FROM alerts WHERE last_seen < :before AND coalesce(until, '') < :today
@@ -159,14 +170,25 @@ EVIDENCE = "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 CONNECTIONS = "INSERT INTO connections VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 FORGET_OLD = "DELETE FROM connections WHERE rowid <= (SELECT max(rowid) FROM connections) - ?"
 LATEST = 300_000  # so many connections are kept, which are about 100 MB
-
-# What people have decided about alerts of the model, with the numbers of the connections. That is what it learns from.
-LESSONS = """
-SELECT alerts.id, alerts.kind, alerts.verdict, evidence.numbers FROM alerts JOIN evidence ON evidence.alert = alerts.id
-WHERE alerts.verdict IS NOT NULL AND alerts.repeats IS NULL AND evidence.numbers IS NOT NULL
-  AND coalesce(alerts.decided, 0) > coalesce((SELECT value FROM sensor WHERE name = 'forgotten'), -1)
-ORDER BY alerts.id, evidence.begin
+TOLD = """
+SELECT rowid, begin, last, target, port, received, score FROM connections
+WHERE source = :source AND begin BETWEEN :begin AND :end AND (:target = '' OR target = :target) ORDER BY begin
 """
+AS_EVIDENCE = """
+INSERT INTO evidence
+SELECT ?, begin, source, source_port, target, port, seconds, sent, received, score, packets, numbers
+FROM connections WHERE rowid = ?
+"""
+
+# What people have decided about alerts of the model, since it had to forget everything. That is what it learns from.
+JUDGED = """
+SELECT id, kind, verdict FROM alerts
+WHERE verdict IS NOT NULL AND repeats IS NULL
+  AND coalesce(decided, 0) > coalesce((SELECT value FROM sensor WHERE name = 'forgotten'), -1)
+  AND EXISTS (SELECT 1 FROM evidence WHERE alert = alerts.id AND numbers IS NOT NULL)
+ORDER BY decided DESC, id DESC LIMIT ?
+"""
+LESSONS = 1000  # it learns from so many decisions, the latest ones, or it would need more memory every day
 FINDINGS = "INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 
 # What the rules noticed about the same two computers around the time of an alert, without being sure.
@@ -314,6 +336,7 @@ class Store:
             database.execute("DELETE FROM connections WHERE last < ?", [before])
             database.execute("DELETE FROM findings WHERE alert IS NULL AND time < ?", [before])
             database.execute("DELETE FROM minutes WHERE minute < ?", [before // 60])
+            database.execute("DELETE FROM trainings WHERE at < ?", [now - 365 * 86400])
 
     # What the page reads
 
@@ -348,7 +371,7 @@ class Store:
                 "UPDATE alerts SET verdict = ?, note = ?, until = ?, decided = ?, repeats = NULL WHERE id = ?",
                 [verdict, note, until if verdict == "harmless" else None, now or time.time(), number],
             )
-            for one in database.execute(OPEN_OR_KNOWN).fetchall() if change.rowcount else []:
+            for one in database.execute(COULD_CHANGE).fetchall() if change.rowcount else []:
                 before = self._harmless_before(database, dict(one))
                 if one["repeats"] != (before["id"] if before else None):
                     database.execute(TAKE_OVER, self._verdict(before) | {"id": one["id"]})
@@ -365,17 +388,19 @@ class Store:
 
     def tell(self, kind: str, source: str, begin: float, end: float, note: str, target: str = "") -> int | None:
         """A person has found an attack that the detector had missed. It becomes an alert like the others."""
+        alert, sure = Alert(kind, 0, 0), 0.0
+        rows: list[int] = []
         with self.open() as database:
-            where = "source = ? AND begin BETWEEN ? AND ?" + (" AND target = ?" if target else "")
-            values = [source, begin, end, target] if target else [source, begin, end]
-            found = database.execute(f"SELECT * FROM connections WHERE {where} ORDER BY begin", values).fetchall()  # noqa: S608
-            if not found:
-                return None
-            alert = Alert(kind, found[0]["begin"], found[-1]["last"])
-            for one in found:
+            for one in database.execute(TOLD, {"source": source, "begin": begin, "end": end, "target": target}):
+                if not rows:
+                    alert.first = one["begin"]
+                rows.append(one["rowid"])  # there can be very many
                 alert.add(one["last"], source, one["target"], one["port"], None, silent=not one["received"], sent=0)
+                sure += one["score"]
+            if not rows:
+                return None
             _, usual, port = alert.usual()
-            score, now = sum(one["score"] for one in found) / len(found), time.time()
+            score, now = sure / len(rows), time.time()
             row = {
                 "kind": kind,
                 "thing": alert.thing(),
@@ -390,24 +415,26 @@ class Store:
                 "score": score,
                 "detail": alert.detail(),
                 "reasons": json.dumps({"port": None, "score": score, "reasons": []}),
-                "targets": json.dumps(list(alert.targets)),
+                "targets": json.dumps([one for one, _ in alert.targets.most_common(TARGETS)]),
             }
             number = database.execute(NEW_ALERT, row | {"verdict": "attack", "note": note, "repeats": None}).lastrowid
             database.execute("UPDATE alerts SET told = 1, decided = ?, sent = ? WHERE id = ?", [now, now, number])
-            some = found[:: max(1, len(found) // Alert.KEEP)][: Alert.KEEP]
-            columns = ("begin", "source", "source_port", "target", "port", "seconds", "sent", "received", "score")
-            proof = [(number, *(one[key] for key in (*columns, "packets", "numbers"))) for one in some]
-            database.executemany(EVIDENCE, proof)
+            some = rows[:: math.ceil(len(rows) / Alert.KEEP)]
+            database.executemany(AS_EVIDENCE, [(number, row) for row in some])
             return number
 
     # What learn.py needs
 
-    def lessons(self) -> list[tuple[int, str, str, list[bytes]]]:
+    def judged(self) -> list[tuple[int, str, str]]:
+        """Each alert that the model can learn from, with its kind and what a person said."""
         with self.open() as database:
-            found: dict[int, tuple[int, str, str, list[bytes]]] = {}
-            for alert, kind, verdict, numbers in database.execute(LESSONS):
-                found.setdefault(alert, (alert, kind, verdict, []))[3].append(numbers)
-            return list(found.values())
+            return sorted(tuple(row) for row in database.execute(JUDGED, [LESSONS]))
+
+    def numbers(self, alert: int) -> list[bytes]:
+        """What the model has seen of its connections."""
+        with self.open() as database:
+            rows = database.execute("SELECT numbers FROM evidence WHERE alert = ? ORDER BY begin", [alert])
+            return [row["numbers"] for row in rows if row["numbers"]]
 
     def last_decision(self) -> float:
         with self.open() as database:
@@ -418,14 +445,19 @@ class Store:
         with self.open() as database:
             database.execute(SENSOR, ["learner", time.time()])
 
-    def trained(self, report: Mapping[str, Any], mark: str) -> None:
+    def trained(self, report: Mapping[str, Any], mark: str, number: int | None = None) -> int | None:
+        """Notes what came out of a training, or that one has begun."""
+        what = [time.time(), mark, json.dumps(report)]
         with self.open() as database:
-            database.execute("INSERT INTO trainings VALUES (?, ?, ?)", [time.time(), mark, json.dumps(report)])
+            if number is None:
+                return database.execute("INSERT INTO trainings VALUES (?, ?, ?)", what).lastrowid
+            database.execute("UPDATE trainings SET at = ?, mark = ?, report = ? WHERE rowid = ?", [*what, number])
+            return number
 
     def trainings(self, most: int = 10) -> list[dict[str, Any]]:
         """What the model has learned from people, the latest first."""
         with self.open() as database:
-            rows = database.execute("SELECT * FROM trainings ORDER BY at DESC LIMIT ?", [most])
+            rows = database.execute("SELECT rowid AS number, * FROM trainings ORDER BY at DESC LIMIT ?", [most])
             return [dict(row) | {"report": json.loads(row["report"])} for row in rows]
 
     def forget_lessons(self) -> None:

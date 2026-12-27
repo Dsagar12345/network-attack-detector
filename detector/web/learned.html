@@ -15,7 +15,8 @@
   <tbody>
   {% for one in trainings %}
   <tr><td>{{ day(one.at) }}, {{ clock(one.at) }}</td><td>{{ one.report.attacks }}</td><td>{{ one.report.harmless }}</td><td class="said">
-    {%- if not one.report.attacks + one.report.harmless %}The original model is back
+    {%- if one.report.begun %}It is learning at the moment
+    {%- elif not one.report.attacks + one.report.harmless %}The original model is back
     {%- elif one.report.used %}The new model passed. It judges {{ one.report.right }} of these {{ one.report.attacks + one.report.harmless }} alerts like you
     {%- else %}<strong>The new model isn't used</strong>, because {{ one.report.why }}{% endif %}.</td></tr>
   {% endfor %}

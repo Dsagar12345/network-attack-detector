@@ -17,6 +17,7 @@ import contextlib
 import copy
 import dataclasses
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -191,38 +192,53 @@ class Learner:
         self.store, self.to, self.original, self.trees = store, to, original, trees
         self.card = json.loads((original / "card.json").read_text(encoding="utf-8"))
 
+        for last in store.trainings(1):
+            if last["report"].get("begun"):  # and nobody has written down how it ended
+                why = "the computer has stopped the training, perhaps because it needs more memory"
+                store.trained(last["report"] | {"begun": False, "why": why}, last["mark"], last["number"])
+
     def lessons(self) -> list[Lesson]:
         """What people have decided about alerts of the model. The rules don't learn, because they are always sure."""
         found = []
-        for alert, kind, verdict, numbers in self.store.lessons():
-            family = TRAINED.index(kind) if verdict == "attack" else 0
-            found.append(Lesson(alert, family, np.frombuffer(b"".join(numbers), np.float32).reshape(-1, len(NAMES))))
+        for alert, kind, verdict in self.store.judged():
+            numbers = np.frombuffer(b"".join(self.store.numbers(alert)), np.float32).reshape(-1, len(NAMES))
+            found.append(Lesson(alert, TRAINED.index(kind) if verdict == "attack" else 0, numbers))
         return found
-
-    def fingerprint(self, lessons: list[Lesson]) -> str:
-        """Changes with every decision, and with every new version of the program."""
-        known = [(lesson.alert, lesson.family, len(lesson.numbers)) for lesson in lessons]
-        return hashlib.sha256(json.dumps([self.card["sha256"], known]).encode()).hexdigest()
 
     def look(self, now: float | None = None) -> bool:
         """Learns if there is anything new, and says whether it did."""
         self.store.learning()
-        lessons = self.lessons()
-        mark = self.fingerprint(lessons)
+        judged = self.store.judged()
+        mark = self.mark(judged)
         last = self.store.trainings(1)
-        if (last and last[0]["mark"] == mark) or (not last and not lessons):
+        if (last and last[0]["mark"] == mark) or (not last and not judged):
             return False
         if (now or time.time()) - self.store.last_decision() < PATIENCE:
             return False
-        self.learn(lessons, mark)
+        self.learn()
         return True
 
-    def learn(self, lessons: list[Lesson], mark: str) -> dict[str, Any]:
-        begin, attacks = time.time(), sum(lesson.family > 0 for lesson in lessons)
-        report: dict[str, Any] = {"attacks": attacks, "harmless": len(lessons) - attacks, "why": "", "exam": {}}
-        if not lessons:
+    def mark(self, judged: list[tuple[int, str, str]]) -> str:
+        """Changes with every decision, and with every new version of the program."""
+        return hashlib.sha256(json.dumps([self.card["sha256"], judged]).encode()).hexdigest()
+
+    def learn(self) -> dict[str, Any]:
+        """Everything from the decisions to a new model, if it passes the exam."""
+        begin, mark, lessons = time.time(), self.mark(self.store.judged()), self.lessons()
+        attacks = sum(lesson.family > 0 for lesson in lessons)
+        report: dict[str, Any] = {"attacks": attacks, "harmless": len(lessons) - attacks, "why": "", "used": False}
+        number = self.store.trained(report | {"begun": True}, mark)
+        if lessons:
+            report |= self.new_model(lessons) | {"seconds": round(time.time() - begin)}
+        else:
             self.forget()
-            return self.write(report | {"used": True}, mark)
+            report["used"] = True
+        self.store.trained(report, mark, number)
+        return report
+
+    def new_model(self, lessons: list[Lesson]) -> dict[str, Any]:
+        """Trains it, lets it take the exam, and says what came out of it."""
+        attacks = sum(lesson.family > 0 for lesson in lessons)
         with tempfile.TemporaryDirectory() as folder:
             new = pathlib.Path(folder)
             with np.load(self.original / "sample.npz") as sample:
@@ -241,11 +257,10 @@ class Learner:
                 exam = {key: file[key] for key in file.files}
             threshold = self.card["threshold"]
             before, after = (examine(Model(one).ask, exam, threshold) for one in (self.original, new))
-            report |= {"exam": {"original": before, "new": after}, "why": worse(after, before)}
-            report |= {"right": self.right(Model(new).ask, lessons), "seconds": round(time.time() - begin)}
-            if not report["why"]:
+            why, right = worse(after, before), self.right(Model(new).ask, lessons)
+            if not why:
                 self.use(new, card)
-        return self.write(report | {"used": not report["why"]}, mark)
+        return {"exam": {"original": before, "new": after}, "why": why, "right": right, "used": not why}
 
     def right(self, ask: Ask, lessons: list[Lesson]) -> int:
         """How many of the judged alerts the new model would judge like the person."""
@@ -265,10 +280,6 @@ class Learner:
 
     def forget(self) -> None:
         shutil.rmtree(self.to, ignore_errors=True)
-
-    def write(self, report: dict[str, Any], mark: str) -> dict[str, Any]:
-        self.store.trained(report, mark)
-        return report
 
 
 def say(report: dict[str, Any]) -> str:
@@ -292,13 +303,14 @@ def main() -> None:
         learner.store.forget_lessons()
         learner.forget()
         sys.exit("The detector uses its original model again.")
+    if not (importlib.util.find_spec("sklearn") and importlib.util.find_spec("skl2onnx")):
+        sys.exit("Learning needs more packages: pip install -r requirements-learning.txt")
     with contextlib.suppress(OSError, AttributeError):  # everything else on this computer goes first
         os.nice(10)
     print("Waiting for decisions. Press Ctrl+C to stop." if not args.once else "Looking for decisions.", flush=True)
     while True:
-        lessons = learner.lessons()
         if args.once:
-            print(say(learner.learn(lessons, learner.fingerprint(lessons))), flush=True)
+            print(say(learner.learn()), flush=True)
             break
         if learner.look():
             print(say(learner.store.trainings(1)[0]["report"]), flush=True)

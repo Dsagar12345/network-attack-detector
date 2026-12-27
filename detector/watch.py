@@ -26,7 +26,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from . import known
-from .alerts import BY_RULES, KINDS, QUIET, Alert, Alerts, address, local
+from .alerts import BY_RULES, KINDS, QUIET, TARGETS, Alert, Alerts, address, local
 from .capture import Capture
 from .connections import BACK, FIN, RST, SYN, Connection, Meter
 from .features import FIRST_PACKETS, NAMES
@@ -39,9 +39,9 @@ from .store import Store
 
 RULES = pathlib.Path(__file__).parent.parent / "rules"
 PATIENCE = 3  # seconds. So long, an alert waits for what the server answers
-TARGETS = 1000  # so many attacked computers are kept for each alert
 SOME = 20  # so many connections from one computer to one service are kept each minute, because the others look the same
 AT_ONCE = 500  # so many are kept each second, or a flood would fill the disk
+REFUSED: set[str] = set()  # models that can't be used, so that it says so only once
 HINTS = 1000  # so many different hints are kept in ten minutes, or an attacker could fill the disk with them
 
 SECONDS, SENT, RECEIVED, REQUESTS = (
@@ -280,6 +280,7 @@ class Sensor:
                 **self.detector.judged,
                 "trained": self.detector.model.card["trained"],
                 "threshold": self.detector.model.threshold,
+                "learned": learned_from(self.detector.model),
                 "rules": len(listener.rules.all) if listener else 0,
                 "given_up": listener.rules.given_up + listener.failed if listener else 0,
                 "unheard": meter.unheard,
@@ -331,10 +332,10 @@ class Sensor:
 
     def look_for_model(self) -> None:
         """Takes over a model that has learned from people, or goes back to the original one."""
-        new = find_model(self.learned)
-        if new.card["sha256"] != self.detector.model.card["sha256"]:
+        new = find_model(self.learned, self.detector.model)
+        if new is not self.detector.model:
             self.detector.model = new
-            many = sum((new.card.get("learned") or {}).values())
+            many = learned_from(new)
             what = f"has learned from {many} decision{'s' * (many != 1)}" if many else "is the original one again"
             self.tell(f"The model {what}.")
             give_back()
@@ -380,17 +381,31 @@ class Sensor:
             raise failed[0]
 
 
-def find_model(learned: pathlib.Path | None) -> Model:
-    """The model that has learned from people, if there is one, and if it was made for this version of the program."""
-    if learned and (learned / "card.json").exists():
+def learned_from(model: Model) -> int:
+    """From how many decisions of people."""
+    return sum((model.card.get("learned") or {}).values())
+
+
+def find_model(learned: pathlib.Path | None, now: Model | None = None) -> Model:
+    """The model that has learned from people, if there is one, and if it was made for this version of the program.
+
+    "now" is the one in use. As long as that is the right one, only the cards are read, and not the models.
+    """
+    original = wanted = json.loads((MODEL / "card.json").read_text(encoding="utf-8"))["sha256"]
+    if learned:
+        with contextlib.suppress(OSError, ValueError, KeyError):  # nobody has decided anything yet
+            card = json.loads((learned / "card.json").read_text(encoding="utf-8"))
+            if card["original"] == original and card["sha256"] not in REFUSED:
+                wanted = card["sha256"]
+    if now and now.card["sha256"] == wanted:
+        return now
+    if learned and wanted != original:
         try:
-            new = Model(learned)
-            original = json.loads((MODEL / "card.json").read_text(encoding="utf-8"))["sha256"]
-            if new.card.get("original") == original:
-                return new
+            return Model(learned)
         except (OSError, ValueError, KeyError) as error:
-            print(f"The model in {learned} can't be used: {error}", file=sys.stderr)
-    return Model()
+            REFUSED.add(wanted)
+            print(f"The model in {learned} can't be used: {error}", file=sys.stderr, flush=True)
+    return now if now and now.card["sha256"] == original else Model()
 
 
 def give_back() -> None:

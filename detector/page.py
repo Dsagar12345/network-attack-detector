@@ -134,7 +134,6 @@ def overview(store: Store, **look: Any) -> str:
         alert["names"] = names(alert, whole["findings"])
     page = TEMPLATES.get_template("overview.html")
     seen = {"traffic": store.traffic(), "totals": store.totals(), "unsure": store.unsure()}
-    seen["training"] = next(iter(store.trainings(1)), None)
     return page.render(alerts=alerts, **seen, **state(store), **look)
 
 
@@ -153,10 +152,7 @@ def one_alert(store: Store, number: int, **look: Any) -> str | None:
 def learned(store: Store, problem: str = "", given: dict[str, str] | None = None, **look: Any) -> str:
     """What the model has learned from people, and a form to tell it about an attack that it has missed."""
     now, sensor = time.time(), store.sensor()
-    today = {
-        "begin": time.strftime("%Y-%m-%dT%H:%M", local(now - 3600)),
-        "end": time.strftime("%Y-%m-%dT%H:%M", local(now)),
-    }
+    today = {name: time.strftime(FORM_TIME, local(when)) for name, when in (("begin", now - 3600), ("end", now))}
     shown = {"trainings": store.trainings(), "learner": now - sensor.get("learner", 0) < LEARNING, "kinds": LEARNS}
     page = TEMPLATES.get_template("learned.html")
     return page.render(**shown, problem=problem, given=today | (given or {}), **state(store), **look)
@@ -267,8 +263,11 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
             who, whom = (str(ipaddress.ip_address(one.strip())) if one.strip() else "" for one in (source, target))
         except ValueError:
             return HTMLResponse(learned(store, "An address looks like 10.20.0.30.", given), 422)
-        last = end.timestamp() + 59  # the form knows only minutes
-        number = store.tell(kind, who, begin.timestamp(), last, note.strip(), whom)
+        try:
+            first, last = begin.timestamp(), end.timestamp() + 59  # the form knows only minutes
+        except (OSError, OverflowError, ValueError):  # Windows doesn't know times before 1970
+            return HTMLResponse(learned(store, "This time can't be right.", given), 422)
+        number = store.tell(kind, who, first, last, note.strip(), whom)
         if number is None:
             problem = f"The detector remembers no connection that {who} began in that time."
             return HTMLResponse(learned(store, problem, given), 404)

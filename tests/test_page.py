@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from detector import memory
 from detector.alerts import Alert
 from detector.page import clock, day, make_app, names
-from detector.store import DAYS, TABLES, Store
+from detector.store import DAYS, NEW_ALERT, TABLES, Store
 
 ROW = {
     "kind": "guessing",
@@ -324,11 +324,25 @@ def test_what_a_person_has_decided_is_kept_for_a_year(store):
     assert store.alert(attack.id) is None and store.alert(last.id) is None
 
 
+def test_a_decision_is_fast_even_after_thousands_of_alerts(store):
+    """Somebody attacks from many made-up addresses. While a decision is saved, the sensor can't save anything."""
+    alert = ROW | {"verdict": None, "note": "", "repeats": None}
+    with store.open() as database:
+        alerts = [alert | {"thing": f"thing {i % 6000}", "source": str(i)} for i in range(9000)]
+        database.executemany(NEW_ALERT, alerts)
+    begin = time.time()
+    store.decide(1, "harmless", "", "2099-01-01")
+    assert store.alert(6001)["repeats"] == 1 and store.alert(6002)["repeats"] is None
+    store.decide(2, "attack", "")
+    assert store.alert(6001)["repeats"] is None, "now, too many alerts of this kind were attacks"
+    assert time.time() - begin < 1
+
+
 def test_an_old_database(tmp_path):
     """The first versions knew less about an alert."""
     with sqlite3.connect(tmp_path / "old.db") as database:
-        new = ("targets", "decided", "until", "repeats", "urgent", "server", "--")
-        lines = [line for line in TABLES.splitlines() if not line.strip().startswith(new)]
+        new = ("targets", "decided", "until", "repeats", "told", "urgent", "server", "numbers", "--")
+        lines = [line for line in TABLES.splitlines() if not line.strip().startswith(new) and " WHERE " not in line]
         database.executescript(re.sub(r",(\s*(?:--[^\n]*)?\n\);)", r"\1", "\n".join(lines)))
     old = Store(tmp_path / "old.db")
     assert old.alert(fill(old).id)["targets"] == '["10.0.0.1"]'
