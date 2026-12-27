@@ -25,7 +25,7 @@ The first line is what happens when somebody switches off an annoying alert. It 
 - **One attack switches it off.** If you say about any later alert of this computer that it is an attack, nothing that it does is harmless anymore.
 - **One of ten comes to you anyway.** Otherwise, nobody would notice a mistake.
 - **Some kinds of alerts are always for you.** If more than 5% of a kind were attacks, it isn't enough that the same was harmless before.
-- **It ends.** You choose the day, and it can't be more than a year away. In one large study, [companies added five times as many exceptions as they removed](https://arxiv.org/abs/2608.31062), and most of them were still there at the end.
+- **It ends.** You choose the day, and it can't be more than a year away. Exceptions tend to stay forever otherwise. [In a large public collection of rules](https://arxiv.org/abs/2608.31062), people added them five times as often as they took one back.
 
 ## The model learns too
 

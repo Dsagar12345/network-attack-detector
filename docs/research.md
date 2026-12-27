@@ -59,7 +59,7 @@ A company's detectors raise more alerts than its people can read. So the questio
 - **Small models are enough.** In the same procedure, a free model that runs on an ordinary computer (Qwen 3.5 with 9 billion parameters) did almost as well as a big one.
 - **Yesterday's cases help.** Microsoft's [Copilot for Security](https://arxiv.org/abs/2407.09017) shows an analyst similar cases from before, and what people decided then. It does so for thousands of companies.
 
-**What follows.** My [AI SOC analyst](https://github.com/Dsagar12345/ai-soc-analyst) will get exactly this procedure when it learns to read the alerts of this detector.
+**What follows.** My [AI SOC analyst](https://github.com/Dsagar12345/ai-soc-analyst) reads the alerts of this detector now. It needs proof before it closes one, too. But it doesn't let three AIs argue. Its AI never decides anything: it only reads what people have written, and code compares that with the alert.
 
 ## Training or looking up?
 
@@ -67,18 +67,23 @@ There are models that learned a lot about security. [Foundation-Sec-8B](https://
 
 But a model only knows what was written before its training, and a new weakness may be used for attacks on the same day. [Fayyazi and others](https://arxiv.org/abs/2401.00280) compared two ways to find out which step of MITRE ATT&CK an attack is: training small models for it, or letting a bigger one look it up. Looking it up was better, most of all if it found the right page.
 
-**What follows.** The AI analyst will look things up, in lists that are updated every day: CISA's list, the descriptions of all weaknesses (CVE), how likely each of them is to be used soon (EPSS), and MITRE ATT&CK. A model that was trained for security can still be used in its place later. The tests will show whether that is better.
+**What follows.** The AI analyst looks things up: in CISA's list, in the official records of the weaknesses (CVE) and in MITRE ATT&CK. These lists can be updated in a minute. A model that was trained for security can still be used in its place later, and the tests there would show whether that is better.
 
 ## Learning from experience, without being fooled
 
 A detector that learns by itself sounds perfect, but an attacker can teach it too. Two kinds of attacks are known:
 
 - **Slow poisoning.** Some detectors learn from their own answers, like [AOC-IDS](https://arxiv.org/abs/2402.01807) (2024). That needs no people. But if an attacker begins very slowly, and nobody notices, then the detector learns that this is normal.
-- **False memories.** An AI that remembers what it has read can be fed. One sentence in an e-mail or in the name of a file is enough, and it changes what the AI does weeks later. [Dash and others](https://arxiv.org/abs/2606.04329) (2026) describe six kinds of this attack, and found that the usual protection doesn't cover it. [Sui and others](https://arxiv.org/abs/2612.13381) (2026) show how hard it is to clean up afterwards: simple repairs left up to 31.6% of the attacks working, or threw away up to 75% of the good memories.
+- **False memories.** An AI that remembers what it has read can be fed. One sentence on a website, in an e-mail or in a file is enough, and it changes what the AI does the next time. [Dash and others](https://arxiv.org/abs/2606.04329) (2026) describe six kinds of this attack, and found that the usual protection doesn't cover it. [Sui and others](https://arxiv.org/abs/2612.13381) (2026) show how hard it is to clean up afterwards: simple repairs left up to 31.6% of the attacks working, or threw away up to 75% of the good memories.
 
-**What follows.** Four rules for everything here that will learn:
+People can make a detector blind too, without any attacker. If a rule raises too many false alarms, somebody adds an exception. [A study](https://arxiv.org/abs/2608.31062) looked at nine years of Sigma, a big public collection of rules. Exceptions were added 1,642 times, and taken back 304 times. Three years later, most of them were still there.
+
+**What follows.** Five rules for everything here that learns:
 
 1. It learns only from what a person has confirmed, never from its own guesses.
 2. Words that an attacker could have chosen never go into the memory. Only facts do, like the number of the rule and what the person decided.
 3. Every memory says where it came from, so it can be taken back.
-4. A new model replaces the old one only if it passes every test that the old one has passed.
+4. A new model replaces the old one only if it passes an exam, and it is always compared with the original one.
+5. Everything ends. Whoever says that something is harmless also says until when.
+
+[docs/learning.md](learning.md) says how that works, and how well.

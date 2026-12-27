@@ -102,3 +102,15 @@ I recorded the ordinary day and the five attacks a second time while the detecto
 A professional would switch off some rules, change others and add their own, so this isn't the best that Suricata can do.
 
 Neither of the two saw everything. So the next step was to give this detector rules as well.
+
+## Learning from people
+
+A model that learns from what people decide needs three things that I didn't have at first: little data, few examples and a way to notice when it goes wrong.
+
+**A tenth of the data is enough.** The original model learned from 2.1 million connections, and nobody wants to download those. With 84,000 of them, a new model found as many attacks, but it raised six false alerts in the test instead of one. With 220,000, it was as good as the original.
+
+**One example is not an attack.** I left password guessing out of the training, and then gave the model one attack to learn from. It found none of six others, because it had learned this one by heart: exactly this pace, and exactly this many calls. Now the program makes 30 variations of each connection, a bit longer or shorter, faster or slower. After that, one example was enough for one of the six, and three examples for two. With port scans, it was four of ten instead of one. After ten examples, the variations don't matter anymore.
+
+I also tried to vary how regular the calls are. It didn't help with the others, and with remote control it made things worse, because that is how one recognises it.
+
+**The exam has to stay the same.** It would be obvious to compare each new model with the one before. But then somebody could lead the detector astray in many small steps, and every step would pass. So it is always compared with the original one.
