@@ -38,6 +38,7 @@ from .store import Store
 
 RULES = pathlib.Path(__file__).parent.parent / "rules"
 PATIENCE = 3  # seconds. So long, an alert waits for what the server answers
+TARGETS = 1000  # so many attacked computers are kept for each alert
 HINTS = 1000  # so many different hints are kept in ten minutes, or an attacker could fill the disk with them
 
 SECONDS, SENT, RECEIVED, REQUESTS = (
@@ -180,6 +181,7 @@ class Detector:
             "last_seen": alert.last,
             "raised": alert.raised,
             "connections": alert.count,
+            "targets": json.dumps([one for one, _ in alert.targets.most_common(TARGETS)]),
         }
         if alert.kind in BY_RULES:
             return both | known.row(alert)

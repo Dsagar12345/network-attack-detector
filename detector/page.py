@@ -5,6 +5,7 @@ python -m detector.page --export site        writes the pages into a folder, to 
 """
 
 import argparse
+import datetime
 import json
 import math
 import pathlib
@@ -13,7 +14,7 @@ import sqlite3
 import sys
 import time
 from collections.abc import Awaitable, Callable, Iterable
-from typing import Any
+from typing import Annotated, Any
 
 import jinja2
 import uvicorn
@@ -24,12 +25,14 @@ from fastapi.staticfiles import StaticFiles
 
 from .alerts import BY_RULES, KINDS, SERVICES, local
 from .features import FIRST_PACKETS
+from .memory import MOST
 from .store import Store
 
 WEB = pathlib.Path(__file__).parent / "web"
 ORDINARY = json.loads((WEB / "ordinary.json").read_text(encoding="utf-8"))  # harmless connections, to compare with
 SILENT = 30  # seconds without a sign of life from the sensor
 SHOWN = 40  # so many findings on the page of an alert
+AGAIN = 90  # days. After that, somebody should look at it again
 ONLY_FROM_HERE = "; ".join(
     [
         "default-src 'none'",
@@ -136,7 +139,9 @@ def one_alert(store: Store, number: int, **look: Any) -> str | None:
         return None
     page, ordinary, kind = TEMPLATES.get_template("alert.html"), ORDINARY.get(str(alert["port"])), KINDS[alert["kind"]]
     techniques = [kind.technique, *sorted({one["technique"] for one in alert["findings"]} - {"", kind.technique})]
-    shown = {"alert": alert, "findings": important(alert["findings"])}
+    today = datetime.date.today()
+    days = {"today": today, "suggested": today + datetime.timedelta(AGAIN), "latest": today + datetime.timedelta(MOST)}
+    shown = {"alert": alert, "findings": important(alert["findings"]), "before": store.before(number), **days}
     return page.render(**shown, kind=kind, techniques=techniques, ordinary=ordinary, **state(store), **look)
 
 
@@ -210,13 +215,18 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
         number: int,
         verdict: str = Form(pattern="^(attack|harmless)$"),
         note: str = Form("", max_length=2000),
+        again: str = Form("", pattern="^(yes)?$"),
+        until: Annotated[datetime.date | None, Form()] = None,
         sec_fetch_site: str = Header("same-origin"),
         origin: str = Header(""),
         host: str = Header(""),
     ) -> Response:
         if sec_fetch_site != "same-origin" or (origin and origin.partition("://")[2] != host):
             raise HTTPException(403, "Only this page can save a decision.")
-        if not store.decide(number, verdict, note.strip()):
+        today = datetime.date.today()
+        if again and not (until and today <= until <= today + datetime.timedelta(MOST)):
+            raise HTTPException(422, "Nobody can say for more than a year that something is harmless.")
+        if not store.decide(number, verdict, note.strip(), until.isoformat() if again and until else None):
             raise HTTPException(404, "There is no alert with this number.")
         return RedirectResponse(f"/alert/{number}", status_code=303)
 

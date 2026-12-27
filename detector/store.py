@@ -5,6 +5,7 @@ lets them do that at the same time.
 """
 
 import contextlib
+import datetime
 import json
 import pathlib
 import sqlite3
@@ -12,13 +13,14 @@ import time
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
+from . import memory
 from .alerts import BY_RULES, Alert
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS alerts (
     id          INTEGER PRIMARY KEY,
     kind        TEXT NOT NULL,
-    thing       TEXT NOT NULL,             -- what a person has to judge only once
+    thing       TEXT NOT NULL,             -- what it is about, to find the same again
     source      TEXT NOT NULL,             -- the address with the most connections, if there are several
     target      TEXT NOT NULL,
     port        INTEGER NOT NULL,
@@ -32,7 +34,11 @@ CREATE TABLE IF NOT EXISTS alerts (
     reasons     TEXT NOT NULL,             -- JSON: the numbers that made the model suspicious
     verdict     TEXT CHECK (verdict IN ('attack', 'harmless')),
     note        TEXT,
-    sent        REAL                       -- when Splunk got it
+    sent        REAL,                      -- when Splunk got it
+    targets     TEXT NOT NULL DEFAULT '[]', -- JSON: the attacked computers
+    decided     REAL,                      -- when a person said what it is
+    until       TEXT,                      -- until this day, the same is harmless too, if the person wants that
+    repeats     INTEGER                    -- the alert whose verdict this one has taken over, or would have
 );
 CREATE TABLE IF NOT EXISTS evidence (      -- some of the connections of each alert
     alert       INTEGER NOT NULL REFERENCES alerts (id) ON DELETE CASCADE,
@@ -81,23 +87,25 @@ CREATE TABLE IF NOT EXISTS sensor (name TEXT PRIMARY KEY, value NOT NULL);
 """
 
 # What older versions of this program didn't have
-ADDED = {"alerts": "urgent INTEGER NOT NULL DEFAULT 2", "findings": "server TEXT NOT NULL DEFAULT ''"}
+ADDED = {
+    "alerts": [
+        "urgent INTEGER NOT NULL DEFAULT 2",
+        "targets TEXT NOT NULL DEFAULT '[]'",
+        "decided REAL",
+        "until TEXT",
+        "repeats INTEGER",
+    ],
+    "findings": ["server TEXT NOT NULL DEFAULT ''"],
+}
 
 NEW_ALERT = """
 INSERT INTO alerts (
     kind, thing, source, target, port, first_seen, last_seen, raised, urgent, connections, score, detail, reasons,
-    verdict, note
+    targets, verdict, note, repeats
 ) VALUES (
     :kind, :thing, :source, :target, :port, :first_seen, :last_seen, :raised, :urgent, :connections, :score, :detail,
-    :reasons, :verdict, :note
+    :reasons, :targets, :verdict, :note, :repeats
 )
-"""
-
-# What a person said about the same thing the last time. If it was less urgent then, that doesn't count: a test of
-# the company may be harmless, but not if one of its attacks has suddenly worked.
-LAST_VERDICT = """
-SELECT verdict, note FROM alerts
-WHERE verdict IS NOT NULL AND thing = :thing AND urgent >= :urgent ORDER BY id DESC LIMIT 1
 """
 
 SAME_ALERT = """
@@ -105,9 +113,13 @@ UPDATE alerts
 SET sent = CASE WHEN :urgent > urgent THEN NULL ELSE sent END,  -- if it got worse, Splunk has to know,
     verdict = CASE WHEN :urgent > urgent THEN NULL ELSE verdict END,  -- and a person has to look again
     thing = :thing, source = :source, target = :target, port = :port, last_seen = :last_seen, urgent = :urgent,
-    connections = :connections, score = :score, detail = :detail, reasons = :reasons
+    connections = :connections, score = :score, detail = :detail, reasons = :reasons, targets = :targets
 WHERE id = :id
 """
+
+# What a new decision could change: nobody has judged it, and it isn't a sample
+OPEN_OR_KNOWN = "SELECT * FROM alerts WHERE (verdict IS NULL) = (repeats IS NULL)"
+TAKE_OVER = "UPDATE alerts SET verdict = :verdict, note = :note, repeats = :repeats WHERE id = :id"
 
 # What a person should look at now comes first, or somebody could hide it behind hundreds of new alerts.
 NEWEST = "SELECT * FROM alerts ORDER BY verdict IS NULL AND urgent = 3 DESC, raised DESC, id DESC LIMIT 500"
@@ -173,10 +185,11 @@ class Store:
         self.path = str(path)
         with self.open() as database:
             database.execute("PRAGMA journal_mode = WAL")
-            for table, column in ADDED.items():
+            for table, columns in ADDED.items():
                 there = [row["name"] for row in database.execute(f"PRAGMA table_info({table})")]
-                if there and column.split()[0] not in there:
-                    database.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
+                for column in columns if there else []:
+                    if column.split()[0] not in there:
+                        database.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
             database.executescript(TABLES)
 
     @contextlib.contextmanager
@@ -204,21 +217,56 @@ class Store:
         with self.open() as database:
             for alert, row, evidence in changes:
                 if alert.id is None:
-                    last = database.execute(LAST_VERDICT, row).fetchone()
-                    known = last if last and last["verdict"] == "harmless" else {"verdict": None, "note": None}
-                    alert.id = database.execute(NEW_ALERT, row | dict(known)).lastrowid
+                    verdict = self._verdict(self._harmless_before(database, row), memory.sample())
+                    alert.id = database.execute(NEW_ALERT, row | verdict).lastrowid
                 else:
                     database.execute(SAME_ALERT, row | {"id": alert.id})
+                    self._look_again(database, alert.id)
                 table = FINDINGS if alert.kind in BY_RULES else EVIDENCE
                 database.executemany(table, [(alert.id, *one) for one in evidence])
             database.executemany(FINDINGS, [(None, *one) for one in hints])
             database.executemany(MINUTES, minutes)
             database.executemany(SENSOR, sensor.items())
 
+    @staticmethod
+    def _verdict(before: sqlite3.Row | None, sample: bool = False) -> dict[str, Any]:
+        """What an alert takes over from an earlier one. A sample stays open, but it knows that it is one."""
+        known = before is not None and not sample
+        return {
+            "verdict": "harmless" if known else None,
+            "note": before["note"] if before is not None and known else None,
+            "repeats": before["id"] if before is not None else None,
+        }
+
+    @staticmethod
+    def _harmless_before(database: sqlite3.Connection, row: Mapping[str, Any]) -> sqlite3.Row | None:
+        """The alert that was exactly the same, if a person has said that this is harmless every time."""
+        kind = database.execute(memory.KIND, row).fetchone()
+        if kind["attacks"] > memory.RARE * kind["judged"]:
+            return None
+        for before in database.execute(memory.SAME, row).fetchall():
+            if before["verdict"] == "attack":
+                return None  # the latest answer counts
+            since = before["decided"] or before["raised"]
+            if not memory.still(before["until"], row["first_seen"]) or memory.news(before, row):
+                continue
+            if not database.execute(memory.ATTACKED_LATER, {"source": row["source"], "since": since}).fetchone():
+                return before
+        return None
+
+    def _look_again(self, database: sqlite3.Connection, number: int) -> None:
+        """An alert that goes on can turn out to be something else than what a person has judged."""
+        now = database.execute("SELECT * FROM alerts WHERE id = ? AND repeats IS NOT NULL", [number]).fetchone()
+        if now:
+            before = database.execute("SELECT * FROM alerts WHERE id = ?", [now["repeats"]]).fetchone()
+            if before is None or memory.news(before, now):
+                database.execute(TAKE_OVER, self._verdict(None) | {"id": number})
+
     def clean_up(self, now: float | None = None) -> None:
-        before = (now or time.time()) - DAYS * 86400
+        now = now or time.time()
+        before, today = now - DAYS * 86400, datetime.date.fromtimestamp(now).isoformat()
         with self.open() as database:
-            database.execute("DELETE FROM alerts WHERE last_seen < ?", [before])
+            database.execute("DELETE FROM alerts WHERE last_seen < ? AND coalesce(until, '') < ?", [before, today])
             database.execute("DELETE FROM findings WHERE alert IS NULL AND time < ?", [before])
             database.execute("DELETE FROM minutes WHERE minute < ?", [before // 60])
 
@@ -248,10 +296,27 @@ class Store:
     def _alert(row: sqlite3.Row) -> dict[str, Any]:
         return dict(row) | {"reasons": json.loads(row["reasons"])}
 
-    def decide(self, number: int, verdict: str, note: str) -> bool:
+    def decide(self, number: int, verdict: str, note: str, until: str | None = None, now: float | None = None) -> bool:
+        """Saves what a person says, and looks again at every alert that this could change."""
         with self.open() as database:
-            change = database.execute("UPDATE alerts SET verdict = ?, note = ? WHERE id = ?", [verdict, note, number])
+            change = database.execute(
+                "UPDATE alerts SET verdict = ?, note = ?, until = ?, decided = ?, repeats = NULL WHERE id = ?",
+                [verdict, note, until if verdict == "harmless" else None, now or time.time(), number],
+            )
+            for one in database.execute(OPEN_OR_KNOWN).fetchall() if change.rowcount else []:
+                before = self._harmless_before(database, dict(one))
+                if one["repeats"] != (before["id"] if before else None):
+                    database.execute(TAKE_OVER, self._verdict(before) | {"id": one["id"]})
             return change.rowcount == 1
+
+    def before(self, number: int) -> dict[str, Any] | None:
+        """The last time that a person has decided about the same thing, and what is new now."""
+        with self.open() as database:
+            now = database.execute("SELECT * FROM alerts WHERE id = ?", [number]).fetchone()
+            for before in database.execute(memory.SAME, dict(now)).fetchall() if now else []:
+                if before["id"] != number:
+                    return self._alert(before) | {"news": memory.news(before, now)}
+        return None
 
     def traffic(self, minutes: int = 60) -> list[dict[str, int]]:
         with self.open() as database:

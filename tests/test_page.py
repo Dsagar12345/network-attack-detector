@@ -1,15 +1,18 @@
 """The page: does it show the right things, and does it keep strangers out?"""
 
+import datetime
 import json
 import re
+import sqlite3
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
+from detector import memory
 from detector.alerts import Alert
 from detector.page import clock, day, make_app, names
-from detector.store import DAYS, Store
+from detector.store import DAYS, TABLES, Store
 
 ROW = {
     "kind": "guessing",
@@ -22,6 +25,7 @@ ROW = {
     "raised": 1.8e9 + 5,
     "urgent": 2,
     "connections": 4321,
+    "targets": json.dumps(["10.0.0.1"]),
     "score": 0.93,
     "detail": "10.0.0.9 called port 22 (SSH) of 10.0.0.1 4,321 times in 60 s.",
     "reasons": json.dumps(
@@ -56,7 +60,8 @@ EVIDENCE = (
 
 
 @pytest.fixture
-def store(tmp_path):
+def store(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory, "sample", lambda: False)  # nothing here should happen by chance
     return Store(tmp_path / "test.db")
 
 
@@ -126,7 +131,7 @@ def test_one_alert(store, page):
     alert = fill(store)
     text = page.get(f"/alert/{alert.id}").text
     assert ROW["detail"] in text and "T1110" in text and "Do this first" in text and "Calls in a row" in text
-    assert "won't ask you about 10.0.0.9 and port 22 of 10.0.0.1 again" in text
+    assert "The same means 10.0.0.9 and port 22 of 10.0.0.1, with nothing new in it." in text
     assert text.count('class="sent"') >= 1 and text.count('class="received"') >= 1, "the packets are drawn"
     assert page.get("/alert/999").status_code == 404
 
@@ -192,16 +197,138 @@ def test_health(store, page):
     assert page.get("/health").status_code == 503 and "has been silent since" in page.get("/").text
 
 
+# What a person said about the same thing before
+
+
+def harmless(store, note="our monitoring", days=30, **changes):
+    """An alert that is harmless every time, for some days from its own time on."""
+    alert = fill(store, **changes)
+    until = datetime.date.fromtimestamp(ROW["first_seen"]) + datetime.timedelta(days)
+    assert store.decide(alert.id, "harmless", note, until.isoformat(), now=ROW["last_seen"])
+    return alert
+
+
 def test_what_a_person_said_is_remembered(store, page):
     """If a monitoring program looks like a bot, somebody has to say so only once."""
-    page.post(f"/alert/{fill(store).id}", data={"verdict": "harmless", "note": "our monitoring"})
+    harmless(store)
     same, other = fill(store), fill(store, thing="guessing by 10.0.0.9 at 10.0.0.99 port 22")
     assert store.alert(same.id)["verdict"] == "harmless" and store.alert(same.id)["note"] == "our monitoring"
     assert store.alert(other.id)["verdict"] is None, "that is something else"
     assert "One alert is waiting" in page.get("/").text
+    assert "This is harmless, because you said so the last time" in page.get(f"/alert/{same.id}").text
     assert [alert["id"] for alert in store.unsent(before=2e9)] == [other.id], "Splunk doesn't get it either"
-    page.post(f"/alert/{same.id}", data={"verdict": "attack", "note": ""})
-    assert store.alert(fill(store).id)["verdict"] is None, "the latest answer counts"
+
+
+def test_only_if_the_person_wants_it(store, page):
+    alert, until = fill(store), datetime.date.today() + datetime.timedelta(30)
+    page.post(f"/alert/{alert.id}", data={"verdict": "harmless", "until": until.isoformat()})
+    assert store.alert(alert.id)["until"] is None and store.alert(fill(store).id)["verdict"] is None
+    page.post(f"/alert/{alert.id}", data={"verdict": "harmless", "again": "yes", "until": until.isoformat()})
+    assert store.alert(alert.id)["until"] == until.isoformat()
+    for wrong in ("", "2020-01-01", "2999-01-01", "soon"):
+        data = {"verdict": "harmless", "again": "yes", "until": wrong}
+        assert page.post(f"/alert/{alert.id}", data=data).status_code == 422
+    page.post(f"/alert/{alert.id}", data={"verdict": "attack", "again": "yes", "until": until.isoformat()})
+    assert store.alert(alert.id)["until"] is None, "an attack is never harmless the next time"
+
+
+@pytest.mark.parametrize(
+    "changes, news",
+    [
+        ({}, ""),
+        ({"connections": 40_000}, ""),
+        ({"connections": 43_210}, "there were 4,321 connections then, and 43,210 now"),
+        ({"targets": '["10.0.0.1", "10.0.0.2"]'}, "this is new: 10.0.0.2"),
+        ({"reasons": '{"weaknesses": ["CVE-2021-44228"]}'}, "this is new: CVE-2021-44228"),
+        ({"urgent": 3}, "it is more urgent than then"),
+    ],
+)
+def test_only_the_same_is_harmless(store, page, changes, news):
+    harmless(store)
+    again = store.alert(fill(store, **changes).id)
+    assert again["verdict"] == (None if news else "harmless")
+    assert not news or f"But now {news}." in page.get(f"/alert/{again['id']}").text
+
+
+def test_an_alert_that_goes_on_can_become_something_else(store):
+    harmless(store)
+    alert = fill(store)
+    assert store.alert(alert.id)["verdict"] == "harmless"
+    store.save([(alert, ROW | {"targets": '["10.0.0.1", "10.0.0.7"]'}, [])], [], {})
+    assert store.alert(alert.id)["verdict"] is None and store.alert(alert.id)["note"] is None
+
+
+def test_everything_ends(store):
+    harmless(store, days=30)
+    in_time, too_late = ROW["first_seen"] + 29 * 86400, ROW["first_seen"] + 31 * 86400
+    assert store.alert(fill(store, first_seen=in_time).id)["verdict"] == "harmless"
+    assert store.alert(fill(store, first_seen=too_late).id)["verdict"] is None
+
+
+def test_after_an_attack_nothing_is_harmless_anymore(store):
+    first = harmless(store)
+    same = fill(store)
+    store.decide(fill(store, kind="scan", thing="scan by 10.0.0.9").id, "attack", "", now=ROW["last_seen"] + 60)
+    assert store.alert(same.id)["verdict"] is None, "the same computer did something else, and that was an attack"
+    assert store.alert(first.id)["verdict"] == "harmless", "but nobody changes what a person has said"
+    assert store.alert(fill(store).id)["verdict"] is None
+
+
+def test_the_latest_answer_counts(store):
+    first, same = harmless(store), fill(store)
+    store.decide(same.id, "attack", "", now=ROW["last_seen"] + 60)
+    assert store.alert(fill(store).id)["verdict"] is None
+    store.decide(same.id, "harmless", "", now=ROW["last_seen"] + 120)
+    assert store.alert(fill(store).id)["repeats"] == first.id, "somebody had made a mistake"
+
+
+def test_a_kind_that_is_often_an_attack(store):
+    attack = fill(store, thing="guessing by 10.0.0.66 at 10.0.0.1 port 22", source="10.0.0.66")
+    store.decide(attack.id, "attack", "")
+    harmless(store)
+    assert store.alert(fill(store).id)["verdict"] is None, "one of two was an attack"
+    for i in range(18):
+        store.decide(fill(store, thing=str(i), source=f"10.0.1.{i}").id, "harmless", "")
+    assert store.alert(fill(store).id)["verdict"] == "harmless", "and now it is one of twenty"
+
+
+def test_the_others_that_are_waiting(store):
+    """If the same alert is there five times, somebody has to answer only once."""
+    others = [fill(store) for _ in range(4)]
+    first = harmless(store)
+    assert all(store.alert(one.id)["repeats"] == first.id for one in others)
+    store.decide(first.id, "attack", "")
+    assert all(store.alert(one.id)["verdict"] is None for one in others)
+
+
+def test_one_of_ten_comes_anyway(store, page, monkeypatch):
+    harmless(store)
+    monkeypatch.setattr(memory, "sample", lambda: True)
+    sample = fill(store)
+    assert store.alert(sample.id)["verdict"] is None
+    assert "one of ten comes to you anyway" in page.get(f"/alert/{sample.id}").text
+    store.decide(fill(store, thing="something else").id, "harmless", "")
+    assert store.alert(sample.id)["verdict"] is None, "another decision doesn't hide it again"
+    monkeypatch.undo()
+    assert 700 < sum(memory.sample() for _ in range(10_000)) < 1300
+
+
+def test_what_is_still_harmless_is_kept(store):
+    ends, stays = fill(store), harmless(store, days=60)
+    store.clean_up(now=ROW["last_seen"] + 45 * 86400)
+    assert store.alert(ends.id) is None and store.alert(stays.id)
+    store.clean_up(now=ROW["last_seen"] + 75 * 86400)
+    assert store.alert(stays.id) is None
+
+
+def test_an_old_database(tmp_path):
+    """The first versions knew less about an alert."""
+    with sqlite3.connect(tmp_path / "old.db") as database:
+        new = ("targets", "decided", "until", "repeats", "urgent", "server", "--")
+        lines = [line for line in TABLES.splitlines() if not line.strip().startswith(new)]
+        database.executescript(re.sub(r",(\s*(?:--[^\n]*)?\n\);)", r"\1", "\n".join(lines)))
+    old = Store(tmp_path / "old.db")
+    assert old.alert(fill(old).id)["targets"] == '["10.0.0.1"]'
 
 
 def test_other_programs(store, page):

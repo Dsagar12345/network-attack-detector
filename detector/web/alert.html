@@ -78,13 +78,21 @@
 {% endif %}
 
 {% if not recorded %}
+{% if before %}
+<h2>What you said the last time</h2>
+<p>On <a href="/alert/{{ before.id }}">{{ day(before.decided or before.raised) }}</a>, this was {{ "an attack" if before.verdict == "attack" else "harmless" }}{% if before.note %}: “{{ before.note }}”{% else %}.{% endif %}
+{% if alert.repeats == before.id and not alert.verdict %} Nothing is new now. But one of ten comes to you anyway, or nobody would notice a mistake.
+{% elif before.news and not alert.verdict %} But now {{ before.news | join(", and ") }}.
+{% endif %}</p>
+{% endif %}
 <form method="post" action="/alert/{{ alert.id }}">
-  <h2>{% if alert.verdict %}You said that it is {{ "an attack" if alert.verdict == "attack" else "harmless" }}{% else %}What do you say?{% endif %}</h2>
+  <h2>{% if alert.repeats and alert.verdict %}This is harmless, because you said so the last time{% elif alert.verdict %}You said that it is {{ "an attack" if alert.verdict == "attack" else "harmless" }}{% else %}What do you say?{% endif %}</h2>
   <label for="note">What you found out, if you want to write it down</label>
   <textarea id="note" name="note" rows="2" maxlength="2000">{{ alert.note or "" }}</textarea>
+  <p class="again"><label><input type="checkbox" name="again" value="yes"{% if alert.until or not alert.verdict %} checked{% endif %}> If it is harmless, so is the same until</label> <input type="date" name="until" aria-label="until" value="{{ alert.until or suggested }}" min="{{ today }}" max="{{ latest }}"></p>
   <button class="main" name="verdict" value="attack">It is an attack</button>
   <button name="verdict" value="harmless">It is harmless</button>
-  <p class="about">If it is harmless, the detector won't ask you about {% if alert.kind == "control" %}calls to {{ alert.target }}, port {{ alert.port }} again{% elif alert.kind == "scan" %}scans by {{ alert.source }} again{% elif alert.kind in BY_RULES and alert.kind != "exploit" %}this rule and {{ alert.target if " at " in alert.thing else alert.source }} again{% else %}{{ alert.source }} and port {{ alert.port }} of {{ alert.target }} again{% endif %}.</p>
+  <p class="about">The same means {% if alert.kind == "control" %}calls to {{ alert.target }}, port {{ alert.port }}, from any computer{% elif alert.kind == "scan" %}a port scan by {{ alert.source }}{% elif alert.kind in BY_RULES and alert.kind != "exploit" %}this rule and {{ alert.target if " at " in alert.thing else alert.source }}{% else %}{{ alert.source }} and port {{ alert.port }} of {{ alert.target }}{% endif %}, with nothing new in it. One of ten comes to you anyway.</p>
 </form>
 {% endif %}
 {% endblock %}
