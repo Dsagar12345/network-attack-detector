@@ -37,11 +37,14 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --tag network-attack-detector .
-      - name: Known weaknesses in the image, if there is an update for them
-        run: >-
-          docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock
-          aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
-          image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 network-attack-detector
+      - run: docker build --tag network-attack-detector-learn --target learn .
+      - name: Known weaknesses in the images, if there is an update for them
+        run: |
+          for image in network-attack-detector network-attack-detector-learn; do
+            docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image"
+          done
 
   secrets:
     runs-on: ubuntu-latest

@@ -150,6 +150,7 @@ From 2% on, the page warns you. Then the model doesn't know networks like yours,
 
 ```
 pip install -r requirements.txt
+pip install -r requirements-learning.txt
 pip install -r requirements-training.txt
 python -m training.dataset 2017 Monday          # and so on, five days
 python -m training.dataset 2018 Friday-16-02-2018    # and so on, nine days
