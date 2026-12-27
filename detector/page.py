@@ -6,6 +6,7 @@ python -m detector.page --export site        writes the pages into a folder, to 
 
 import argparse
 import datetime
+import ipaddress
 import json
 import math
 import pathlib
@@ -18,7 +19,7 @@ from typing import Annotated, Any
 
 import jinja2
 import uvicorn
-from fastapi import FastAPI, Form, Header, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -32,6 +33,9 @@ WEB = pathlib.Path(__file__).parent / "web"
 ORDINARY = json.loads((WEB / "ordinary.json").read_text(encoding="utf-8"))  # harmless connections, to compare with
 SILENT = 30  # seconds without a sign of life from the sensor
 SHOWN = 40  # so many findings on the page of an alert
+LEARNS = [kind for kind in KINDS if kind not in BY_RULES]
+FORM_TIME = "%Y-%m-%dT%H:%M"  # as browsers want it
+LEARNING = 600  # seconds. If the program that learns has been silent for longer, it isn't running
 AGAIN = 90  # days. After that, somebody should look at it again
 ONLY_FROM_HERE = "; ".join(
     [
@@ -130,6 +134,7 @@ def overview(store: Store, **look: Any) -> str:
         alert["names"] = names(alert, whole["findings"])
     page = TEMPLATES.get_template("overview.html")
     seen = {"traffic": store.traffic(), "totals": store.totals(), "unsure": store.unsure()}
+    seen["training"] = next(iter(store.trainings(1)), None)
     return page.render(alerts=alerts, **seen, **state(store), **look)
 
 
@@ -143,6 +148,18 @@ def one_alert(store: Store, number: int, **look: Any) -> str | None:
     days = {"today": today, "suggested": today + datetime.timedelta(AGAIN), "latest": today + datetime.timedelta(MOST)}
     shown = {"alert": alert, "findings": important(alert["findings"]), "before": store.before(number), **days}
     return page.render(**shown, kind=kind, techniques=techniques, ordinary=ordinary, **state(store), **look)
+
+
+def learned(store: Store, problem: str = "", given: dict[str, str] | None = None, **look: Any) -> str:
+    """What the model has learned from people, and a form to tell it about an attack that it has missed."""
+    now, sensor = time.time(), store.sensor()
+    today = {
+        "begin": time.strftime("%Y-%m-%dT%H:%M", local(now - 3600)),
+        "end": time.strftime("%Y-%m-%dT%H:%M", local(now)),
+    }
+    shown = {"trainings": store.trainings(), "learner": now - sensor.get("learner", 0) < LEARNING, "kinds": LEARNS}
+    page = TEMPLATES.get_template("learned.html")
+    return page.render(**shown, problem=problem, given=today | (given or {}), **state(store), **look)
 
 
 def export(store: Store, to: pathlib.Path) -> None:
@@ -210,25 +227,57 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
             return page
         raise HTTPException(404, "There is no alert with this number.")
 
-    @app.post("/alert/{number}")
+    def from_this_page(
+        sec_fetch_site: str = Header("same-origin"), origin: str = Header(""), host: str = Header("")
+    ) -> None:
+        if sec_fetch_site != "same-origin" or (origin and origin.partition("://")[2] != host):
+            raise HTTPException(403, "Only this page can save a decision.")
+
+    @app.post("/alert/{number}", dependencies=[Depends(from_this_page)])
     def decide(
         number: int,
         verdict: str = Form(pattern="^(attack|harmless)$"),
         note: str = Form("", max_length=2000),
         again: str = Form("", pattern="^(yes)?$"),
         until: Annotated[datetime.date | None, Form()] = None,
-        sec_fetch_site: str = Header("same-origin"),
-        origin: str = Header(""),
-        host: str = Header(""),
     ) -> Response:
-        if sec_fetch_site != "same-origin" or (origin and origin.partition("://")[2] != host):
-            raise HTTPException(403, "Only this page can save a decision.")
         today = datetime.date.today()
         if again and not (until and today <= until <= today + datetime.timedelta(MOST)):
             raise HTTPException(422, "Nobody can say for more than a year that something is harmless.")
         if not store.decide(number, verdict, note.strip(), until.isoformat() if again and until else None):
             raise HTTPException(404, "There is no alert with this number.")
         return RedirectResponse(f"/alert/{number}", status_code=303)
+
+    @app.get("/learned", response_class=HTMLResponse)
+    def what_it_has_learned() -> str:
+        return learned(store)
+
+    @app.post("/missed", dependencies=[Depends(from_this_page)])
+    def missed(
+        begin: Annotated[datetime.datetime, Form()],
+        end: Annotated[datetime.datetime, Form()],
+        source: str = Form(max_length=45),
+        target: str = Form("", max_length=45),
+        kind: str = Form(pattern=f"^({'|'.join(LEARNS)})$"),
+        note: str = Form("", max_length=2000),
+    ) -> Response:
+        given = {"source": source, "target": target, "kind": kind, "note": note}
+        given |= {"begin": begin.strftime(FORM_TIME), "end": end.strftime(FORM_TIME)}
+        try:
+            who, whom = (str(ipaddress.ip_address(one.strip())) if one.strip() else "" for one in (source, target))
+        except ValueError:
+            return HTMLResponse(learned(store, "An address looks like 10.20.0.30.", given), 422)
+        last = end.timestamp() + 59  # the form knows only minutes
+        number = store.tell(kind, who, begin.timestamp(), last, note.strip(), whom)
+        if number is None:
+            problem = f"The detector remembers no connection that {who} began in that time."
+            return HTMLResponse(learned(store, problem, given), 404)
+        return RedirectResponse(f"/alert/{number}", status_code=303)
+
+    @app.post("/forget", dependencies=[Depends(from_this_page)])
+    def forget() -> Response:
+        store.forget_lessons()
+        return RedirectResponse("/learned", status_code=303)
 
     @app.get("/api/alerts")
     def for_programs() -> list[dict[str, Any]]:

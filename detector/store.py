@@ -413,6 +413,11 @@ class Store:
         with self.open() as database:
             return database.execute("SELECT coalesce(max(decided), 0) FROM alerts").fetchone()[0]
 
+    def learning(self) -> None:
+        """The program that learns is alive."""
+        with self.open() as database:
+            database.execute(SENSOR, ["learner", time.time()])
+
     def trained(self, report: Mapping[str, Any], mark: str) -> None:
         with self.open() as database:
             database.execute("INSERT INTO trainings VALUES (?, ?, ?)", [time.time(), mark, json.dumps(report)])

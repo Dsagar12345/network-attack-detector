@@ -56,6 +56,7 @@ EVIDENCE = (
     1200,
     0.95,
     json.dumps([[1, 0, 2], [-1, 0, 2], [1, 40, 0], [-1, 1400, 0]]),
+    bytes(4 * 41),
 )
 
 
@@ -313,12 +314,14 @@ def test_one_of_ten_comes_anyway(store, page, monkeypatch):
     assert 700 < sum(memory.sample() for _ in range(10_000)) < 1300
 
 
-def test_what_is_still_harmless_is_kept(store):
-    ends, stays = fill(store), harmless(store, days=60)
+def test_what_a_person_has_decided_is_kept_for_a_year(store):
+    """The detector learns from it, and it may still be harmless."""
+    nobody, attack, last = fill(store), fill(store), harmless(store, thing="something else", days=360)
+    store.decide(attack.id, "attack", "", now=ROW["last_seen"])
     store.clean_up(now=ROW["last_seen"] + 45 * 86400)
-    assert store.alert(ends.id) is None and store.alert(stays.id)
-    store.clean_up(now=ROW["last_seen"] + 75 * 86400)
-    assert store.alert(stays.id) is None
+    assert store.alert(nobody.id) is None and store.alert(attack.id) and store.alert(last.id)
+    store.clean_up(now=ROW["last_seen"] + 370 * 86400)
+    assert store.alert(attack.id) is None and store.alert(last.id) is None
 
 
 def test_an_old_database(tmp_path):

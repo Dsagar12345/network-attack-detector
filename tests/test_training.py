@@ -273,7 +273,7 @@ def small_data():
 
 def test_saved_forest_gives_the_same_answers(small_data, tmp_path):
     forest = models.Forest(trees=20).train(small_data)
-    save(forest, tmp_path / "forest.onnx")
+    save(forest.trees, tmp_path / "forest.onnx")
     saved = onnxruntime.InferenceSession(tmp_path / "forest.onnx", providers=["CPUExecutionProvider"]).run(
         ["sure"], {"numbers": small_data["numbers"]}
     )[0]

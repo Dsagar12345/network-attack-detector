@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from handmade import pcap, speak
 
-from detector import known
+from detector import known, memory
 from detector.language import Reader
 from detector.model import Model
 from detector.page import make_app
@@ -48,8 +48,9 @@ def page(text):
 
 
 @pytest.fixture
-def watch(rules, model, tmp_path):
+def watch(rules, model, tmp_path, monkeypatch):
     """Sends packets through the whole detector, and returns the store with the alerts."""
+    monkeypatch.setattr(memory, "sample", lambda: False)  # nothing here should happen by chance
 
     def through(packets):
         rules.start_over()
@@ -172,11 +173,23 @@ def test_the_same_words_without_an_attack_are_harmless(watch):
     assert store.alerts() == []
 
 
-def test_a_verdict_counts_for_the_same_attacker(watch):
+@pytest.mark.parametrize("until", [None, "1970-01-02"])
+def test_a_verdict_counts_for_the_same_attacker(watch, until):
     store, _ = watch(speak([(False, APACHE), (True, NOT_FOUND)]))
-    store.decide(1, "harmless", "our own test")
+    store.decide(1, "harmless", "our own test", until)
     store, _ = watch(speak([(False, APACHE), (True, NOT_FOUND)], 9000))
-    assert [alert["verdict"] for alert in store.alerts()] == ["harmless", "harmless"]
+    assert [alert["verdict"] for alert in store.alerts()] == ["harmless" if until else None, "harmless"]
+
+
+def test_the_same_attacker_tries_something_else(watch):
+    """The person has judged a test for one weakness, and not every weakness that this computer may try later."""
+    store, _ = watch(speak([(False, APACHE), (True, NOT_FOUND)]))
+    store.decide(1, "harmless", "our own test", "1970-01-02")
+    other = next(one for one in ATTACKS.values() if b"CVE" not in one and one.startswith(b"GET") and b"cgi" not in one)
+    store, _ = watch(speak([(False, other), (True, NOT_FOUND)], 9000))
+    latest, first = store.alerts()
+    assert first["verdict"] == "harmless" and latest["verdict"] is None and latest["thing"] == first["thing"]
+    assert store.before(latest["id"])["news"][0].startswith("this is new: ")
 
 
 def community(title, more, classtype, severity="Major", confidence="High"):
@@ -191,7 +204,7 @@ SOMETHING = community("ET INFO Something", 'content:"x";', "trojan-activity")
 def test_harmless_only_counts_as_long_as_nothing_worked(watch):
     """The company's own test was harmless as long as the server refused it. Now one of its attacks works."""
     store, _ = watch(speak([(False, APACHE), (True, NOT_FOUND)]))
-    store.decide(1, "harmless", "our own test")
+    store.decide(1, "harmless", "our own test", "1970-01-02")
     store, _ = watch(speak([(False, APACHE), (True, page(PASSWORDS))], 9000))
     assert [(alert["urgent"], alert["verdict"]) for alert in store.alerts()] == [(3, None), (1, "harmless")]
 
@@ -200,7 +213,7 @@ def test_somebody_judged_it_before_it_got_worse(model, rules, tmp_path):
     store = Store(tmp_path / "worse.db")
     sensor = Sensor(Detector(model, rules), store, "test", lambda text: None)
     sensor.recording(pcap(speak([(False, APACHE), (True, NOT_FOUND)], 1000)))
-    store.decide(1, "harmless", "our own test")
+    store.decide(1, "harmless", "our own test", "1970-01-02")
     sensor.recording(pcap(speak([(False, APACHE), (True, page(PASSWORDS))], 1010, source_port=3)))
     ((alert,), note) = store.alerts(), "our own test"
     assert (alert["urgent"], alert["verdict"], alert["note"]) == (3, None, note)
@@ -276,7 +289,7 @@ def test_the_page_of_an_attack_that_worked(watch):
     assert "On CISA's list since November 2021, and used for ransomware" in text.replace("&#39;", "'")
     assert "The attack worked: the answer has the file with all users" in text
     assert 'href="https://attack.mitre.org/techniques/T1003/008/"' in text
-    assert "won't ask you about 10.0.0.5 and port 80 of 10.0.0.80 again" in text
+    assert "The same means 10.0.0.5 and port 80 of 10.0.0.80, with nothing new in it." in text
     text = open_page(store, "/")
     assert "One alert is waiting" in text and "Look at it now" in text and "CVE-2021-41773" in text
 

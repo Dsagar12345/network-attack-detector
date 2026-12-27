@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}What the model has learned{% endblock %}
+{% block main %}
+<h1>What the model has learned from you</h1>
+<p>If you say that an alert of the model is an attack, or that it is harmless, the model learns from it. That takes about a minute. The new model is only used if it passes an exam: it has to find what the original one finds, and it may not raise more false alerts.</p>
+{% if not learner %}
+<p><strong>The program that learns isn't running.</strong> To start it: <code>docker compose up -d learn</code>, or without Docker: <code>python -m detector.learn</code></p>
+{% endif %}
+
+{% if trainings %}
+<div class="wide">
+<table class="connections">
+  <thead><tr><th scope="col">When</th><th scope="col">Attacks</th><th scope="col">Harmless alerts</th><th scope="col">What came out of it</th></tr></thead>
+  <tbody>
+  {% for one in trainings %}
+  <tr><td>{{ day(one.at) }}, {{ clock(one.at) }}</td><td>{{ one.report.attacks }}</td><td>{{ one.report.harmless }}</td><td class="said">
+    {%- if not one.report.attacks + one.report.harmless %}The original model is back
+    {%- elif one.report.used %}The new model passed. It judges {{ one.report.right }} of these {{ one.report.attacks + one.report.harmless }} alerts like you
+    {%- else %}<strong>The new model isn't used</strong>, because {{ one.report.why }}{% endif %}.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p>So far, nothing.</p>
+{% endif %}
+
+<form method="post" action="/missed">
+  <h2>Did it miss an attack?</h2>
+  {% if problem %}<p><strong>{{ problem }}</strong></p>{% endif %}
+  <p>Say who attacked and when. All connections that this computer began in that time are the attack, and the model learns from them.</p>
+  <div class="fields">
+    <label>Who attacked<input name="source" required maxlength="45" placeholder="10.20.0.30" value="{{ given.source }}"></label>
+    <label>Whom, if it was only one<input name="target" maxlength="45" value="{{ given.target }}"></label>
+    <label>From<input type="datetime-local" name="begin" required value="{{ given.begin }}"></label>
+    <label>To<input type="datetime-local" name="end" required value="{{ given.end }}"></label>
+    <label>What it was<select name="kind">{% for kind in kinds %}<option value="{{ kind }}"{% if kind == given.kind %} selected{% endif %}>{{ KINDS[kind].name }}</option>{% endfor %}</select></label>
+  </div>
+  <label for="note">How you found out, if you want to write it down</label>
+  <textarea id="note" name="note" rows="2" maxlength="2000">{{ given.note }}</textarea>
+  <button class="main">The detector should know this</button>
+</form>
+
+{% if trainings %}
+<form method="post" action="/forget">
+  <h2>Start again</h2>
+  <p>The model forgets everything that it has learned from you, and the detector uses the original one again. Your decisions stay, and the same alerts stay harmless.</p>
+  <button>Forget what it has learned</button>
+</form>
+{% endif %}
+{% endblock %}

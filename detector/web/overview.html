@@ -56,6 +56,7 @@
   <div><dt>Lost</dt><dd>{% if sensor.lost %}<strong>{{ "{:,}".format(sensor.lost) }} packets, because there were more than it could read</strong>{% else %}no packets{% endif %}</dd></div>
   <div><dt>Rules</dt><dd>{% if sensor.rules %}{{ "{:,}".format(sensor.rules) }} for known attacks{% else %}none, so the sensor doesn't read what is said{% endif %}</dd></div>
   <div><dt>Model</dt><dd>trained on {{ sensor.trained }}. An alert needs a score of {{ sensor.threshold }}</dd></div>
+  <div><dt>Learned</dt><dd>{% if training and training.report.used and training.report.attacks + training.report.harmless %}from {{ training.report.attacks + training.report.harmless }} of your decisions{% else %}nothing from you yet{% endif %}. <a href="/learned">Did it miss an attack?</a></dd></div>
   <div><dt>This network</dt><dd>
     {%- if unsure is none %}too few connections to say whether the model knows networks like this one
     {%- elif unsure < 0.02 %}in the last 24 hours, the model was unsure about {{ "%.1f" | format(100 * unsure) }}% of the harmless connections. That is as usual

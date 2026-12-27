@@ -115,6 +115,12 @@ main > ul { margin: 0.6rem 0 0; padding-left: 1.2rem; max-width: 46rem; }
 form { margin-top: 3rem; padding-top: 0.25rem; border-top: 4px solid var(--ink); max-width: 46rem; }
 form h2 { margin-top: 1.25rem; }
 form label { display: block; margin-bottom: 0.4rem; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.6rem 1.25rem; margin: 1rem 0; }
+.fields label { margin: 0; }
+.fields input, .fields select { display: block; width: 100%; margin-top: 0.3rem; }
+input:not([type="checkbox"]), select { font: inherit; color: inherit; background: var(--paper); padding: 0.45rem 0.6rem; border: 1px solid var(--quiet); }
+.again label { display: inline; margin: 0; }
+.connections .said { white-space: normal; }
 textarea { width: 100%; font: inherit; color: inherit; background: transparent; padding: 0.6rem 0.75rem; border: 1px solid var(--quiet); }
 button { font: inherit; font-weight: 700; padding: 0.6rem 1.2rem; margin: 0.8rem 0.6rem 0 0; border: 2px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
 button.main { background: var(--ink); color: var(--paper); }

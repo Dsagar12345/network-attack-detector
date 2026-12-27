@@ -202,6 +202,7 @@ class Learner:
 
     def look(self, now: float | None = None) -> bool:
         """Learns if there is anything new, and says whether it did."""
+        self.store.learning()
         lessons = self.lessons()
         mark = self.fingerprint(lessons)
         last = self.store.trainings(1)
@@ -245,7 +246,7 @@ class Learner:
     def right(self, ask: Ask, lessons: list[Lesson]) -> int:
         """How many of the judged alerts the new model would judge like the person."""
         bad = [1 - ask(lesson.numbers)[:, 0] > self.card["threshold"] for lesson in lessons]
-        return sum((some.sum() >= 3) == (one.family > 0) for some, one in zip(bad, lessons, strict=True))
+        return sum(bool(some.sum() >= 3) == (one.family > 0) for some, one in zip(bad, lessons, strict=True))
 
     def use(self, new: pathlib.Path, card: dict[str, Any]) -> None:
         """The sensor looks at the card, so the card comes last."""

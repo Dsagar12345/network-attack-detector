@@ -1,6 +1,4 @@
 # Only for the training, on top of requirements.txt. The versions that made the model are in model/card.json.
-onnx>=1.17
+-r requirements-learning.txt
 pyyaml
-scikit-learn>=1.6
-skl2onnx>=1.18
 torch>=2.5

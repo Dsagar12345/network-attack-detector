@@ -1,0 +1,4 @@
+# For detector/learn.py, on top of requirements.txt
+onnx>=1.17
+scikit-learn>=1.6
+skl2onnx>=1.18
