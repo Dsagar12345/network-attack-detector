@@ -22,11 +22,11 @@ import time
 import numpy as np
 
 from detector.connections import LONGEST, WINDOW, Meter, Surroundings
+from detector.exam import FAMILIES
 from detector.features import NAMES, describe, first_packets
 from detector.packets import NotARecording
 from training import download
 
-FAMILIES = ["harmless", "scan", "guessing", "dos", "web", "control", "exploit"]
 UNCLEAR = -1
 ATTACKERS = {
     "2017": {"172.16.0.1", "205.174.165.73"},

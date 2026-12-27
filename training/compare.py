@@ -14,9 +14,9 @@ import time
 
 import numpy as np
 
-from .dataset import FAMILIES
+from detector.exam import FAMILIES, mark, watch
+
 from .days import DAYS, PRAGUE, group, load, training_data
-from .exam import mark, watch
 from .models import MODELS, Forest
 from .train import THRESHOLD
 

@@ -11,16 +11,9 @@ from torch import nn
 
 from detector.connections import BACK, FIN, PSH, RST, SYN
 from detector.features import AROUND, CONNECTION, NAMES
+from detector.learn import TIMES, TRAINED, stretch
 
-from .days import TRAINED
-
-TIMES = [i for i, name in enumerate(NAMES) if name == "seconds" or "gap" in name]
 ALONE = list(range(len(CONNECTION)))  # the numbers of one connection, without what happened around it
-
-
-def stretch(rows, chance, spread=1.5):
-    """A random factor for each connection. Two thirds of them are between 0.2 and 4.5."""
-    return np.exp(chance.normal(0, spread, rows)).astype(np.float32)[:, None]
 
 
 class Forest:

@@ -31,6 +31,7 @@ from .capture import Capture
 from .connections import BACK, FIN, RST, SYN, Connection, Meter
 from .features import FIRST_PACKETS, NAMES
 from .listener import Listener
+from .model import FOLDER as MODEL
 from .model import UNSURE, Model
 from .packets import NotARecording, read
 from .rules import Finding, Rules
@@ -39,6 +40,8 @@ from .store import Store
 RULES = pathlib.Path(__file__).parent.parent / "rules"
 PATIENCE = 3  # seconds. So long, an alert waits for what the server answers
 TARGETS = 1000  # so many attacked computers are kept for each alert
+SOME = 20  # so many connections from one computer to one service are kept each minute, because the others look the same
+AT_ONCE = 500  # so many are kept each second, or a flood would fill the disk
 HINTS = 1000  # so many different hints are kept in ten minutes, or an attacker could fill the disk with them
 
 SECONDS, SENT, RECEIVED, REQUESTS = (
@@ -63,6 +66,8 @@ class Detector:
         self.latest: Connection | None = None  # the last one with a finding
         self.changed: dict[int, Alert] = {}
         self.minutes: dict[int, list[int]] = {}
+        self.connections: list[tuple] = []
+        self.kept: tuple[int, Counter[tuple]] = (0, Counter())
         self.judged = Counter(connections=0, suspicious=0, unsure=0)
         self.counted = 0, 0
 
@@ -140,9 +145,24 @@ class Detector:
                     new.append(alert)
                 self.changed[id(alert)] = alert
         self.alerts.forget(self.meter.now)
+        self.keep(connections, numbers, scores)
         unsure = (scores > UNSURE) & ~suspicious
         self.count(len(connections), int(suspicious.sum()), int(unsure.sum()))
         return new
+
+    def keep(self, connections: list[Connection], numbers: NDArray, scores: NDArray) -> None:
+        """Keeps some of all connections, in case a person finds out later that they were part of an attack."""
+        minute, left = int(self.meter.now // 60), AT_ONCE
+        if minute != self.kept[0]:
+            self.kept = minute, Counter()
+        counted = self.kept[1]
+        for i, one in enumerate(connections):
+            key = one.source, one.target, one.port
+            if left and counted[key] < SOME:
+                counted[key] += 1
+                left -= 1
+                begin, *rest = evidence(one, numbers[i], float(scores[i]))
+                self.connections.append((begin, one.last, *rest))
 
     def count(self, connections: int, suspicious: int, unsure: int) -> None:
         self.judged.update(connections=connections, suspicious=suspicious, unsure=unsure)
@@ -212,14 +232,22 @@ def evidence(one: Connection, numbers: NDArray, score: float) -> tuple:
         int(numbers[RECEIVED]),
         score,
         json.dumps(packets),
+        numbers.tobytes(),
     )
 
 
 class Sensor:
     """Runs the detector, says when there is a new alert, and writes everything to the database."""
 
-    def __init__(self, detector: Detector, store: Store, source: str, tell: Callable[[str], None] = print) -> None:
-        self.detector, self.store, self.source, self.tell = detector, store, source, tell
+    def __init__(
+        self,
+        detector: Detector,
+        store: Store,
+        source: str,
+        tell: Callable[[str], None] = print,
+        learned: pathlib.Path | None = None,
+    ) -> None:
+        self.detector, self.store, self.source, self.tell, self.learned = detector, store, source, tell, learned
         self.capture: Capture | None = None
         self.saved, self.raised = 0.0, Counter[str]()
         self.reading: threading.Thread | None = None
@@ -236,6 +264,7 @@ class Sensor:
     def save(self) -> None:
         meter, listener = self.detector.meter, self.detector.listener
         hints, self.detector.hints = self.detector.hints, []
+        connections, self.detector.connections = self.detector.connections, []
         self.store.save(
             *self.detector.news(),
             {
@@ -258,6 +287,7 @@ class Sensor:
                 "too_slow": listener.rules.too_slow if listener else 0,
             },
             hints,
+            connections,
         )
         self.saved = time.monotonic()
 
@@ -299,6 +329,16 @@ class Sensor:
         self.reading = threading.Thread(target=read_them, daemon=True)
         self.reading.start()
 
+    def look_for_model(self) -> None:
+        """Takes over a model that has learned from people, or goes back to the original one."""
+        new = find_model(self.learned)
+        if new.card["sha256"] != self.detector.model.card["sha256"]:
+            self.detector.model = new
+            learned = new.card.get("learned")
+            what = f"has learned from {sum(learned.values())} decisions" if learned else "is the original one again"
+            self.tell(f"The model {what}.")
+            give_back()
+
     def live(self, packets: BinaryIO) -> None:
         """One thread takes in the packets, and this one judges the connections once a second."""
         meter, lock = self.detector.meter, threading.Lock()
@@ -328,6 +368,7 @@ class Sensor:
                 self.capture.ask_for_losses()
             if turn % 30 == 0:
                 self.look_for_rules(lock)
+                self.look_for_model()
             if turn % 3600 == 0:
                 self.store.clean_up()
                 if self.detector.listener:
@@ -337,6 +378,19 @@ class Sensor:
         self.step(connections, save=True)
         if failed:
             raise failed[0]
+
+
+def find_model(learned: pathlib.Path | None) -> Model:
+    """The model that has learned from people, if there is one, and if it was made for this version of the program."""
+    if learned and (learned / "card.json").exists():
+        try:
+            new = Model(learned)
+            original = json.loads((MODEL / "card.json").read_text(encoding="utf-8"))["sha256"]
+            if new.card.get("original") == original:
+                return new
+        except (OSError, ValueError, KeyError) as error:
+            print(f"The model in {learned} can't be used: {error}", file=sys.stderr)
+    return Model()
 
 
 def give_back() -> None:
@@ -384,7 +438,10 @@ def main() -> None:
         if not args.no_rules:
             rules = Rules({"HOME_NET": f"[{args.home}]"} if args.home else None).load(*(args.rules or [RULES]))
             print(f"{len(rules.all):,} rules for known attacks.", flush=True)
-        sensor = Sensor(Detector(Model(), rules), store, what, lambda text: print(text, flush=True))
+        learned = args.database.parent / "model"  # learn.py puts it there
+        sensor = Sensor(
+            Detector(find_model(learned), rules), store, what, lambda text: print(text, flush=True), learned
+        )
         give_back()
         watch(sensor, args.source)
     except sqlite3.OperationalError as error:

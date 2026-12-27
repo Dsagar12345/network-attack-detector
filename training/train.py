@@ -17,38 +17,18 @@ import onnx
 import onnxruntime
 import skl2onnx
 import sklearn
-from skl2onnx.common.data_types import FloatTensorType
 
 from detector.alerts import SERVICES
+from detector.exam import FAMILIES, mark, watch
 from detector.features import NAMES
+from detector.learn import TRAINED, save
 from detector.model import UNSURE
 
-from .dataset import FAMILIES
 from .days import DAYS, PRAGUE, group, load, training_data
-from .exam import mark, watch
-from .models import TRAINED, Forest
+from .models import Forest
 
 MODEL = pathlib.Path(__file__).parent.parent / "model"
 THRESHOLD = 0.8  # compare.py showed: with less, there are false alerts in a network that is new to the model
-
-
-def save(forest, to):
-    """As ONNX, which needs neither scikit-learn nor PyTorch to run, and can't hide any code."""
-    graph = skl2onnx.to_onnx(
-        forest.trees,
-        initial_types=[("numbers", FloatTensorType([None, len(NAMES)]))],
-        options={id(forest.trees): {"zipmap": False}},
-        target_opset={"": 18, "ai.onnx.ml": 3},
-    )
-    for node in graph.graph.node:
-        for i, output in enumerate(node.output):
-            if output == "probabilities":
-                node.output[i] = "sure"
-    for output in graph.graph.output:
-        if output.name == "probabilities":
-            output.name = "sure"
-    onnx.checker.check_model(graph)
-    onnx.save(graph, to)
 
 
 def test_day(folder, ask, network, name):
@@ -131,7 +111,7 @@ def main():
     MODEL.mkdir(exist_ok=True)
     data = training_data(args.data, DAYS, inputs=("numbers",))
     forest = Forest().train(data)
-    save(forest, MODEL / "detector.onnx")
+    save(forest.trees, MODEL / "detector.onnx")
     ask = onnxruntime.InferenceSession(MODEL / "detector.onnx", providers=["CPUExecutionProvider"])
     results = test(args.data, lambda numbers: ask.run(["sure"], {"numbers": numbers})[0])
     card = {

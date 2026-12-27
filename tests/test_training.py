@@ -12,11 +12,12 @@ pytest.importorskip("skl2onnx")
 import onnxruntime
 
 from detector.connections import Meter
+from detector.exam import FAMILIES, mark, watch
 from detector.features import CONNECTION, NAMES
+from detector.learn import save
 from training import days, models
 from training.dataset import (
     ATTACKERS,
-    FAMILIES,
     UNCLEAR,
     Collection,
     OneAttacker,
@@ -25,8 +26,6 @@ from training.dataset import (
     quiet_networks,
     rules,
 )
-from training.exam import mark, watch
-from training.train import save
 
 
 def rows(*connections):

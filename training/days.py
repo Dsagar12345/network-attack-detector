@@ -5,9 +5,10 @@ import zlib
 
 import numpy as np
 
+from detector.exam import FAMILIES
 from detector.features import NAMES
 
-from .dataset import FAMILIES, UNCLEAR
+from .dataset import UNCLEAR
 
 DAYS = {
     "2017": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
@@ -29,7 +30,6 @@ UNIVERSITY = b"131.202."  # New Brunswick, where the recordings of 2018 were mad
 EVERY = {"2017": 2, "2018": 8, "own": 1}  # of the harmless connections of 2018, every eighth one is enough for training
 MOST = 20_000  # and so many connections of each attack
 INPUTS = ("numbers", "sizes", "gaps", "flags")
-TRAINED = FAMILIES[:6]  # everything but "exploit": there is only one, so it is kept for the test
 
 
 def find_strangers(day):
@@ -108,6 +108,13 @@ def load(folder, network, name, exam=False):
 
 def training_data(folder, networks, without=None, inputs=INPUTS):
     """The part for training, of one or more networks. "without" leaves out one family of attacks."""
+    data = training_rows(folder, networks, without, inputs)
+    data["weight"] = weights(data["family"], data.pop("attack"), data.pop("network"))
+    return data
+
+
+def training_rows(folder, networks, without=None, inputs=INPUTS):
+    """The same, with the names of the attacks and networks instead of the weights."""
     chance, parts = np.random.default_rng(0), []
     for network in networks:
         for name in DAYS[network]:
@@ -127,9 +134,7 @@ def training_data(folder, networks, without=None, inputs=INPUTS):
                 {key: day[key][keep] for key in (*inputs, "family", "attack", "port")}
                 | {"network": np.full(keep.sum(), network)}
             )
-    data = {key: np.concatenate([part[key] for part in parts]) for key in parts[0]}
-    data["weight"] = weights(data["family"], data.pop("attack"), data.pop("network"))
-    return data
+    return {key: np.concatenate([part[key] for part in parts]) for key in parts[0]}
 
 
 def weights(family, attack, network):
