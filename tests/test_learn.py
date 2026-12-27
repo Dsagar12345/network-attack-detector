@@ -276,7 +276,10 @@ def test_the_page_about_learning(store, page, original, tmp_path):  # noqa: F811
     judged(store, some(300, 60), "attack")
     Learner(store, tmp_path / "model", original, trees=5).look()
     text = page.get("/learned").text
-    assert "The new model passed. It judges 1 of these 1 alerts like you." in text and "isn't running" not in text
+    assert "The new model passed. It judges this alert like you." in text and "isn't running" not in text
+    judged(store, some(100, 5), "harmless")
+    Learner(store, tmp_path / "model", original, trees=5).look()
+    assert "The new model passed. It judges 2 of these 2 alerts like you." in page.get("/learned").text
     assert page.post("/forget").status_code == 303 and not store.judged()
 
 

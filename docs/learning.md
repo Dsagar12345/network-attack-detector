@@ -39,7 +39,9 @@ This takes about a minute. The page says what came out of it, and "Forget what i
 
 ### Did it miss an attack?
 
-Then there is no alert that you could judge. But the detector keeps the last 300,000 connections, for 30 days at most. So on the page "Learned", you can say who attacked and when, and the model learns from these connections.
+Then there is no alert that you could judge. But the detector keeps the last 300,000 connections, for 30 days at most. So you can say who attacked and when, and the model learns from these connections.
+
+![The page says what the model has learned so far. Below, a person tells it about an attack that it has missed](learned.png)
 
 ## Does it work?
 
