@@ -25,12 +25,13 @@ class Model:
         self.card: dict[str, Any] = json.loads((folder / "card.json").read_text(encoding="utf-8"))
         if self.card["numbers"] != NAMES:
             raise ValueError("This model was trained on other numbers than the detector computes now. Train it again.")
-        whole = (folder / self.card.get("file", "detector.onnx")).read_bytes()
-        if hashlib.sha256(whole).hexdigest() != self.card["sha256"]:
-            raise ValueError("This isn't the model that its card describes.")
+        name = folder / self.card.get("file", "detector.onnx")
+        with open(name, "rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != self.card["sha256"]:
+                raise ValueError("This isn't the model that its card describes.")
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = 1  # leaves the other processors to the capture
-        self.session = onnxruntime.InferenceSession(whole, options, providers=["CPUExecutionProvider"])
+        self.session = onnxruntime.InferenceSession(name, options, providers=["CPUExecutionProvider"])
         self.families: list[str] = self.card["families"]
         self.threshold: float = self.card["threshold"]
 
