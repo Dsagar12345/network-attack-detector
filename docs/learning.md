@@ -22,7 +22,7 @@ How often is an alert harmless again, and how often is it an attack this time? M
 The first line is what happens when somebody switches off an annoying alert. It hides half of the attacks. So the detector follows the last line, and [detector/memory.py](../detector/memory.py) has these rules:
 
 - **Nothing may be new.** Another target, another weakness, ten times as many connections or something more urgent, and you get the alert. The page says what is new.
-- **One attack switches it off.** If you say about any later alert of this computer that it is an attack, nothing that it does is harmless anymore.
+- **One attack switches it off.** If you say about any later alert of this computer that it is an attack, nothing that it does is harmless anymore, until you say so again.
 - **One of ten comes to you anyway.** Otherwise, nobody would notice a mistake.
 - **Some kinds of alerts are always for you.** If more than 5% of a kind were attacks, it isn't enough that the same was harmless before.
 - **It ends.** You choose the day, and it can't be more than a year away. Exceptions tend to stay forever otherwise. [In a large public collection of rules](https://arxiv.org/abs/2608.31062), people added them five times as often as they took one back.
@@ -61,7 +61,7 @@ I left one kind of attack out of the training completely, so that the model miss
 | Remote control | 0 of 25 | 6 of 25 | 12 of 25 | 18 of 25 | 24 of 25 |
 <!-- end told -->
 
-One attack is rarely enough, because the next one looks different. After ten, it finds most of them, apart from the attacks on websites. Those have the least in common. In all of these cases, it raised at most five false alerts in the exam.
+One attack is rarely enough, because the next one looks different. After ten, it finds more than half of them, apart from the attacks on websites. Those have the least in common. In all of these cases, it raised at most five false alerts in the exam.
 
 I also tried it in the lab, with the whole detector. Somebody looked for hidden pages on the website, one every six seconds. Somebody else guessed passwords for FTP, one every seven seconds. That is slow, and the detector missed both. So I told it about them on the page. A minute later, it had a new model, which would have noticed both of them.
 
