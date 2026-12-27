@@ -1,4 +1,4 @@
-"""Puts everything that was measured into README.md and docs/model.md.
+"""Puts everything that was measured into README.md, docs/model.md and docs/learning.md.
 
 python -m training.report
 """
@@ -155,9 +155,67 @@ def unknown_attacks(results):
     return table(["Kind that was left out", "Noticed anyway"], rows)
 
 
+def in_short(results):
+    """The three experiments about learning, for the README."""
+    unknown, wrong = results["unknown attacks"].values(), results["wrong decisions"].values()
+    before, found = (sum(after[times]["noticed"] for after in unknown) for times in ("0", "10"))
+    there = sum(after["10"]["of"] for after in unknown)
+    first, last = results["unknown network"][0], results["unknown network"][-1]
+    many = [after[times] for after in wrong for times in ("5", "15")]
+    got_worse = sum(not one["used"] for one in many)
+    if not all(after["1"]["used"] for after in wrong) or last["attacks noticed"] < first["attacks noticed"]:
+        raise SystemExit("The experiments have other results now, so the README needs other words")
+    rows = [
+        "It doesn't know one kind of attack. A person tells it about ten of them",
+        f"It finds {found} of {there} others. Before, it was {before}",
+        f"It doesn't know a whole network. A person calls {last['decisions']} of its false alerts harmless",
+        f"There were {first['false alerts']} false alerts in nine days, and now there are "
+        f"{last['false alerts'] or 'none'}. It finds as many attacks as before",
+        "A person calls one attack after the other harmless",
+        f"One such mistake does no harm. After 5 or 15 of them, the model gets worse in {got_worse} of {len(many)} "
+        "cases, and then it isn't used",
+    ]
+    lines = [f"| {what} | {result} |" for what, result in zip(rows[::2], rows[1::2], strict=True)]
+    return ["| What I tried | What came out of it |", "| --- | --- |", *lines]
+
+
+def told(results):
+    """How many of the other attacks it finds, after a person has told it about some of them."""
+    rows, times = [], ["0", "1", "3", "10"]
+    for kind, after in results["unknown attacks"].items():
+        found = [f"{after[one]['noticed']} of {after[one]['of']}" for one in times]
+        rows.append([KINDS[kind].name, *found, "{} of {}".format(*results["original"][kind])])
+    return table(
+        ["Kind that was left out", "Told about none", "About 1", "About 3", "About 10", "Original model"], rows
+    )
+
+
+def cloud(results):
+    there = sum(of for kind, (_, of) in results["original"].items() if kind != "guessing")
+    rows = [
+        [one["decisions"], one["false alerts"], one["things"], f"{one['attacks noticed']} of {there}"]
+        for one in results["unknown network"]
+    ]
+    return table(["Decisions", "False alerts in nine days", "About so many things", "Attacks that it finds"], rows)
+
+
+def wrong(results):
+    rows, times = [], ["1", "5", "15"]
+    for kind, after in results["wrong decisions"].items():
+        found = [f"{one['noticed']} of {one['of']}" + ("" if one["used"] else ", not used") for one in after.values()]
+        rows.append([KINDS[kind].name, "{} of {}".format(*results["original"][kind]), *found])
+    head = [
+        "",
+        "Attacks that the original model finds",
+        *(f"After {n} wrong decision{'s' * (n != '1')}" for n in times),
+    ]
+    return table(head, rows)
+
+
 def everything():
     """{file: its text with the latest results}"""
     card, results = read("model/card.json"), read("results/another-network.json")
+    learning = read("results/learning.json")
     details = {
         "importance": importance_of(card),
         "test": test_of(card),
@@ -167,15 +225,18 @@ def everything():
         "unknown": unknown_attacks(read("results/unknown-attacks.json")),
     }
     return {
-        "README.md": fill("README.md", {"models": with_so_many_mistakes(results)}),
+        "README.md": fill("README.md", {"models": with_so_many_mistakes(results), "learning": in_short(learning)}),
         "docs/model.md": fill("docs/model.md", details),
+        "docs/learning.md": fill(
+            "docs/learning.md", {"told": told(learning), "cloud": cloud(learning), "wrong": wrong(learning)}
+        ),
     }
 
 
 def main():
     for name, text in everything().items():
         (ROOT / name).write_text(text, encoding="utf-8", newline="\n")
-    print("README.md and docs/model.md show the latest results.")
+    print("README.md and docs show the latest results.")
 
 
 if __name__ == "__main__":

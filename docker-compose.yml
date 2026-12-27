@@ -55,6 +55,25 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  # Learns from what you decide on the page. It trains the model again, and lets the sensor use the new one if that
+  # passes an exam. It can't talk to anybody.
+  learn:
+    build:
+      context: .
+      target: learn
+    image: network-attack-detector-learn
+    container_name: detector-learn
+    environment: *time
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: /tmp
+    volumes:
+      - detector-data:/data
+    depends_on: [sensor]
+    restart: unless-stopped
+
   # Gets the rules of the community, if you want them: docker compose run --rm update
   update:
     image: network-attack-detector

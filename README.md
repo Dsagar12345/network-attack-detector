@@ -45,16 +45,40 @@ flowchart LR
     model --> alerts
     alerts --> page["<b>Page</b>"]
     alerts --> splunk["<b>Splunk</b>"]
+    page -->|what you<br/>decide| learn["<b>5. Learning</b><br/>with an<br/>exam"]
+    learn --> model
 ```
 
 1. **The meter** puts the packets of each connection together, and notes for each one how big it was, when it came and who sent it. It also puts together what was said, and understands websites, DNS, mail, file sharing and the beginning of encrypted connections.
 2. **The rules** say what a known attack looks like. They also read the answer, and notice if the server calls the attacker afterwards, so the alert says whether the attack worked. [docs/rules.md](docs/rules.md) explains where the rules come from, and what is different from Suricata.
 3. **The model** gets no words, only 41 numbers about each connection, for example how much the packet sizes vary. 11 of them are about what happened around it: how many computers did the same address call in the last minute? How regular are its calls? It is a random forest, an old and simple kind of model, but [two neural networks weren't clearly better](#which-model-is-the-best).
 4. **The alerts.** A rule that is sure about an attack raises one at once. The model needs three suspicious connections within ten minutes. Everything that belongs together is one alert, so an attack with 60,000 connections is one alert and not 60,000.
+5. **It learns from you.** You say on the page whether an alert was an attack. The model is trained again with that, and has to pass an exam before the detector uses it. [More about that below](#it-learns-from-you).
 
 The page shows for each alert what happened, how urgent it is, why the detector thinks so, and what to do first. [docs/attacks.md](docs/attacks.md) explains the kinds of attack, and what the detector misses.
 
 Other programs get the alerts from `/api/alerts`, and one of them with all its proof from `/api/alerts/3`. `/metrics` is for Prometheus, and `/health` says whether the sensor is still alive. The sensor has only one right, which is to read packets, and nothing can connect to it.
+
+## It learns from you
+
+No model fits every network. So when you have looked into an alert, you say what it was, and the detector learns from it in two ways:
+
+- **It remembers the alert.** If you want that, exactly the same alert is harmless again, until a day that you choose. If there is anything new in it, you get it anyway.
+- **The model learns.** A second program trains it again, with a tenth of the old training data and everything that you have decided. That takes about a minute. If the detector missed an attack, you can tell it who attacked and when.
+
+Learning can go wrong, because people make mistakes, and somebody may even want the detector to go blind. So every new model has to pass an exam, with attacks and harmless connections that no model has learned from. If it finds less than the original one, it isn't used.
+
+I tried it out in three experiments:
+
+<!-- learning -->
+| What I tried | What came out of it |
+| --- | --- |
+| It doesn't know one kind of attack. A person tells it about ten of them | It finds 55 of 84 others. Before, it was 4 |
+| It doesn't know a whole network. A person calls 2 of its false alerts harmless | There were 191 false alerts in nine days, and now there are none. It finds as many attacks as before |
+| A person calls one attack after the other harmless | One such mistake does no harm. After 5 or 15 of them, the model gets worse in 4 of 10 cases, and then it isn't used |
+<!-- end learning -->
+
+[docs/learning.md](docs/learning.md) has the details, and what a million decisions of real companies say about the first part.
 
 ## How good are the rules?
 
@@ -144,7 +168,7 @@ pip install -r requirements.txt
 python -m detector.watch "Wi-Fi"
 ```
 
-In a second terminal, start the page with `python -m detector.page`.
+In a second terminal, start the page with `python -m detector.page`. If the model should learn from you, also run `pip install -r requirements-learning.txt` and `python -m detector.learn`.
 
 `python -m detector.watch recording.pcap` goes through a recording instead, for example one from Wireshark. `python -m detector.update` gets the rules of the community.
 
@@ -156,31 +180,34 @@ Only watch networks that are yours, or where you have permission. The rules read
 - **"address already in use" or "port is already allocated".** Something else uses port 8090. Change the first 8090 in [docker-compose.yml](docker-compose.yml) to another number.
 - **An attack raises no alert.** If the same attack was less than ten minutes ago, it was added to the old alert. The page shows it there.
 - **The page says that packets were lost.** The computer is too slow for this network, or busy with something else. The detector doesn't see everything then.
-- **There is an alert for something harmless.** Open the alert and choose "It is harmless". The detector remembers that, and doesn't ask you about the same thing again. For remote control, that goes for every computer that calls the same service.
+- **There is an alert for something harmless.** Open the alert and choose "It is harmless". If the same will happen again, also say until when it is harmless. For remote control, that goes for every computer that calls the same service.
+- **It has learned something wrong.** Open the alert again and change your answer. The button "Forget what it has learned" on the page "Learned" brings back the original model.
 
 ## What is in the repo
 
 | File or folder | What it is |
 | --- | --- |
-| [detector](detector) | The sensor and the page: `connections.py` is the meter, `text.py` understands what is said, `rules.py` finds known attacks, `model.py` asks the model, and `alerts.py` makes the alerts |
+| [detector](detector) | The sensor and the page: `connections.py` is the meter, `text.py` understands what is said, `rules.py` finds known attacks, `model.py` asks the model, `alerts.py` makes the alerts, `memory.py` remembers what you said about them, and `learn.py` trains the model again |
 | [rules](rules) | The rules for known attacks |
-| [model](model) | The trained model, and a card that says what it learned from |
+| [model](model) | The trained model, a card that says what it learned from, and the data for training it again and for the exam |
 | [lab](lab), [docker-compose.yml](docker-compose.yml) | The network to try it on: the server, the office and the six attacks |
 | [training](training) | How the model and the rules were made: labels, models, comparison, the network that I built to learn from, and the program that writes the rules |
 | [tests](tests), [notebooks](notebooks) | Recordings of the lab, what the detector should say about them, and a notebook that repeats the measurements |
-| [docs](docs) | [The kinds of attack](docs/attacks.md), [the rules](docs/rules.md), [the model](docs/model.md), [what the research says](docs/research.md) and [how it was made](docs/how-it-was-made.md) |
+| [docs](docs) | [The kinds of attack](docs/attacks.md), [the rules](docs/rules.md), [the model](docs/model.md), [how it learns](docs/learning.md), [what the research says](docs/research.md) and [how it was made](docs/how-it-was-made.md) |
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Dsagar12345/network-attack-detector/blob/main/notebooks/check.ipynb) repeats the measurements on one of Google's computers, from the recorded packets to the alerts, and compares them with the numbers here.
 
-To run the tests: `pip install -r requirements.txt`, then `pip install -r requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, also with a real Suricata next to them. Once a week, it starts the whole lab and runs all six attacks, and looks for packages with known weaknesses.
+To run the tests: `pip install -r requirements.txt`, then the same with `requirements-learning.txt` and `requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, also with a real Suricata next to them. Once a week, it starts the whole lab and runs all six attacks, and looks for packages with known weaknesses.
 
 ## Limits
 
 - **Inside an encrypted connection, only the model can help.** The rules read the greeting, and nothing after it. If a website is encrypted, connect the sensor behind the server that decrypts it.
 - **Something new has no rule.** The model may notice it, but only if it looks unusual from outside. A single request doesn't.
 - **It misses patient attackers.** The model needs three suspicious connections in ten minutes. Somebody who tries one password an hour stays unnoticed, and so does a program that calls its owner once a day. That comes next.
-- **A lone monitoring program looks like a bot.** If it is the only one to call a service every few seconds, it may raise an alert. Tell the detector once that it is harmless.
-- **Your network may be too different.** The model has learned from three networks, and yours is a fourth one. The page shows how often the model is unsure, and warns you if that is too often.
+- **A lone monitoring program looks like a bot.** If it is the only one to call a service every few seconds, it may raise an alert. Tell the detector that it is harmless, and until when.
+- **Your network may be too different.** The model has learned from three networks, and yours is a fourth one. The page shows how often the model is unsure, and warns you if that is too often. It also learns from you, but only about the alerts that you have judged.
+- **Everybody who can open the page can teach it.** So the page only answers on the computer that it runs on. A company would need a sign-in there.
+- **It keeps who talked with whom.** To learn from an attack that it missed, it remembers the last 300,000 connections, for 30 days at most: the addresses, the times and the sizes, but nothing that was said.
 - **It has never run in a real company.** I tested it in this lab and on recordings, some of them eight years old or more.
 - **It only sees what passes its network card.** On a laptop, that is the traffic of this laptop. To watch a whole network, it has to be connected to a mirror port of the switch.
 - **It isn't made for a big network.** With all rules, one processor core can read about 100 Mbit/s. A big Suricata reads a hundred times more.

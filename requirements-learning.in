@@ -1,0 +1,5 @@
+# What detector/learn.py needs on top of requirements.txt. After a change:
+# uv pip compile requirements-learning.in --constraint requirements.txt --universal --python-version 3.11 --generate-hashes -o requirements-learning.txt
+onnx
+scikit-learn
+skl2onnx

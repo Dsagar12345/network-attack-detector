@@ -1,5 +1,5 @@
 #!/bin/bash
-# attack        lists the five attacks
+# attack        lists the attacks
 # attack 3      runs the third one
 # They only work inside this lab: the address and the passwords are fixed.
 cd /lab/attacks || exit 1
