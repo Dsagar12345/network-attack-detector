@@ -169,7 +169,7 @@ UNSENT = "SELECT * FROM alerts WHERE sent IS NULL AND raised < ? AND verdict IS 
 EVIDENCE = "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 CONNECTIONS = "INSERT INTO connections VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 FORGET_OLD = "DELETE FROM connections WHERE rowid <= (SELECT max(rowid) FROM connections) - ?"
-LATEST = 300_000  # so many connections are kept, which are about 100 MB
+LATEST = 300_000  # so many connections are kept, which are about 130 MB
 TOLD = """
 SELECT rowid, begin, last, target, port, received, score FROM connections
 WHERE source = :source AND begin BETWEEN :begin AND :end AND (:target = '' OR target = :target) ORDER BY begin
