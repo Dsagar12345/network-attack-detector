@@ -362,7 +362,7 @@ class Store:
 
     @staticmethod
     def _alert(row: sqlite3.Row) -> dict[str, Any]:
-        return dict(row) | {"reasons": json.loads(row["reasons"])}
+        return dict(row) | {key: json.loads(row[key]) for key in ("reasons", "targets")}
 
     def decide(self, number: int, verdict: str, note: str, until: str | None = None, now: float | None = None) -> bool:
         """Saves what a person says, and looks again at every alert that this could change."""

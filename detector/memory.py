@@ -41,9 +41,8 @@ WHERE kind = :kind AND verdict IS NOT NULL AND repeats IS NULL
 
 def news(before: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:
     """What is different this time. Nothing, if it is the same again."""
-    found = []
-    more = [one for one in json.loads(now["targets"]) if one not in set(json.loads(before["targets"]))]
-    more += [one for one in tried(now) if one not in set(tried(before))]
+    found, known = [], {*json.loads(before["targets"]), *tried(before)}
+    more = [one for one in (*json.loads(now["targets"]), *tried(now)) if one not in known]
     if more:
         found.append("this is new: " + ", ".join(more[:3]) + (f" and {len(more) - 3} more" if len(more) > 3 else ""))
     if now["kind"] != "control" and now["connections"] >= 10 * before["connections"]:  # regular calls only add up

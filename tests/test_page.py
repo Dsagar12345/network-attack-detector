@@ -345,7 +345,7 @@ def test_an_old_database(tmp_path):
         lines = [line for line in TABLES.splitlines() if not line.strip().startswith(new) and " WHERE " not in line]
         database.executescript(re.sub(r",(\s*(?:--[^\n]*)?\n\);)", r"\1", "\n".join(lines)))
     old = Store(tmp_path / "old.db")
-    assert old.alert(fill(old).id)["targets"] == '["10.0.0.1"]'
+    assert old.alert(fill(old).id)["targets"] == ["10.0.0.1"]
 
 
 def test_other_programs(store, page):
