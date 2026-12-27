@@ -7,6 +7,7 @@
 <p><strong>The program that learns isn't running.</strong> To start it: <code>docker compose up -d learn</code>, or without Docker: <code>python -m detector.learn</code></p>
 {% endif %}
 
+<h2>So far</h2>
 {% if trainings %}
 <div class="wide">
 <table class="connections">
@@ -22,7 +23,7 @@
 </table>
 </div>
 {% else %}
-<p>So far, nothing.</p>
+<p>Nothing yet.</p>
 {% endif %}
 
 <form method="post" action="/missed">

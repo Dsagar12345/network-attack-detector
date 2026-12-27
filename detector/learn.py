@@ -24,6 +24,7 @@ import shutil
 import sys
 import tempfile
 import time
+import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -129,8 +130,11 @@ def train(sample: Mapping[str, NDArray], lessons: Iterable[Lesson], trees: int =
 def save(forest: Any, to: str | pathlib.Path) -> None:
     """As ONNX, which needs neither scikit-learn nor PyTorch to run, and can't hide any code."""
     import onnx
-    import skl2onnx
-    from skl2onnx.common.data_types import FloatTensorType
+
+    with warnings.catch_warnings():  # it asks scikit-learn for something in an old way, which doesn't matter here
+        warnings.simplefilter("ignore", UserWarning)
+        import skl2onnx
+        from skl2onnx.common.data_types import FloatTensorType
 
     graph = skl2onnx.to_onnx(
         forest,

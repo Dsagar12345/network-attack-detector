@@ -1,5 +1,5 @@
 # Builds the whole lab on GitHub's machine, lets an ordinary day go by, runs the six attacks,
-# and checks that each one raises its alert. It takes about ten minutes.
+# and checks that each one raises its alert. Then the detector has to learn from one of them. It takes about 15 minutes.
 name: Lab
 
 on:
@@ -35,6 +35,16 @@ jobs:
           done
       - name: Check the alerts
         run: docker compose exec -T office report
+      - name: A person judges an alert, and the detector learns from that
+        run: |
+          number=$(curl --silent localhost:8090/api/alerts | jq '[.[] | select(.kind == "guessing")][0].id')
+          curl --fail --silent --data verdict=attack "localhost:8090/alert/$number"
+          for _ in $(seq 60); do
+            docker compose logs sensor | grep "The model has learned from 1 decision" && exit 0
+            sleep 5
+          done
+          docker compose logs learn
+          exit 1
       - name: What the sensor said
         if: always()
         run: docker compose logs sensor

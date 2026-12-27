@@ -18,14 +18,14 @@ It is the counterpart to my [Active Directory lab](https://github.com/Dsagar1234
 <!-- results -->
 | Attack | Caught | Alert after | What the alert said |
 | --- | --- | ---: | --- |
-| 1. Port scan | yes | 2 s | 10.20.0.30 tried 10,000 ports of 10.20.0.10 in less than a second. 10,000 of 10,000 calls got no data back. |
-| 2. Attack on the website | yes | 1 s | 10.20.0.30 sent about 4,616 requests to port 80 (web) of 10.20.0.10 in less than a second, over 64 connections. |
-| 3. Password guessing | yes | 20 s | 10.20.0.30 called port 22 (SSH) of 10.20.0.10 14 times in 53 s. |
+| 1. Port scan | yes | 1 s | 10.20.0.30 tried 10,000 ports of 10.20.0.10 in 21 s. 10,000 of 10,001 calls got no data back. |
+| 2. Attack on the website | yes | 1 s | 10.20.0.30 sent about 4,615 requests to port 80 (web) of 10.20.0.10 in less than a second, over 50 connections. |
+| 3. Password guessing | yes | 20 s | 10.20.0.30 called port 22 (SSH) of 10.20.0.10 13 times in 54 s. |
 | 4. Remote control | yes | 13 s | 10.20.0.10 keeps calling 10.20.0.30, port 8000: 25 times in 2 min. |
-| 5. Denial of service | yes | 23 s | 10.20.0.30 called port 80 (web) of 10.20.0.10 763 times in 60 s. 556 of these calls got no data back. |
-| 6. Attack on known weaknesses | yes | 0 s | 10.20.0.30 attacked port 80 (web) of 10.20.0.10 7 times in 4 s: CVE-2021-41773, CVE-2021-44228, CVE-2014-6271 and 3 others. CVE-2021-41773 worked on port 8080. |
+| 5. Denial of service | yes | 22 s | 10.20.0.30 called port 80 (web) of 10.20.0.10 834 times in 60 s. 537 of these calls got no data back. |
+| 6. Attack on known weaknesses | yes | 0 s | 10.20.0.30 attacked port 80 (web) of 10.20.0.10 7 times in 5 s: CVE-2021-41773, CVE-2021-44228, CVE-2014-6271 and 3 others. CVE-2021-41773 worked on port 8080. |
 
-The ordinary work at the office raised no alerts. In total, the sensor saw 12,165 connections (62,988 packets, 159 MB). Measured on 27 December 2026.
+The ordinary work at the office raised no alerts. In total, the sensor saw 12,151 connections (62,660 packets, 159 MB). Measured on 27 December 2026.
 <!-- end results -->
 
 "Alert after" counts from the start of the attack. The lab's attacks weren't in the training. The model learned from other tools or other settings, in other networks.

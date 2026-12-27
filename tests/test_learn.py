@@ -230,7 +230,7 @@ def test_only_some_of_a_flood_is_kept(tmp_path):
 
 def test_the_page_about_learning(store, page, original, tmp_path):  # noqa: F811
     text = page.get("/learned").text
-    assert "The program that learns isn't running." in text and "So far, nothing." in text
+    assert "The program that learns isn't running." in text and "Nothing yet." in text
     judged(store, some(300, 60), "attack")
     Learner(store, tmp_path / "model", original, trees=5).look()
     text = page.get("/learned").text

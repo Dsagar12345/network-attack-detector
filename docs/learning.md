@@ -61,6 +61,10 @@ I left one kind of attack out of the training completely, so that the model miss
 
 One attack is rarely enough, because the next one looks different. After ten, it finds most of them, apart from the attacks on websites. Those have the least in common. In all of these cases, it raised at most five false alerts in the exam.
 
+I also tried it in the lab, with the whole detector. Somebody looked for hidden pages on the website, one every six seconds. Somebody else guessed passwords for FTP, one every seven seconds. That is slow, and the detector missed both. So I told it about them on the page. A minute later, it had a new model, which would have noticed both of them.
+
+Then two others did the same, but not in exactly the same way. The one with the passwords tried another name, and waited longer. The detector noticed him after three calls, and the original model wouldn't have. The one at the website used other words and irregular pauses, and the detector missed him again. The ordinary day at the office still raised no alert.
+
 ### A network that it doesn't know
 
 This model has only learned from the office of 2017 and from my own network. Then it watched the cloud of 2018 for nine days. After each round, a person said about one of the false alerts that it is harmless. The last column is about the attacks in the exam, without the password guessing: most of that comes from the real attackers in this cloud, whom this model doesn't know.
