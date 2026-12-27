@@ -334,8 +334,8 @@ class Sensor:
         new = find_model(self.learned)
         if new.card["sha256"] != self.detector.model.card["sha256"]:
             self.detector.model = new
-            learned = new.card.get("learned")
-            what = f"has learned from {sum(learned.values())} decisions" if learned else "is the original one again"
+            many = sum((new.card.get("learned") or {}).values())
+            what = f"has learned from {many} decision{'s' * (many != 1)}" if many else "is the original one again"
             self.tell(f"The model {what}.")
             give_back()
 

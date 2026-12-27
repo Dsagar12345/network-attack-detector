@@ -272,12 +272,13 @@ class Learner:
 
 
 def say(report: dict[str, Any]) -> str:
-    what = f"{report['attacks'] + report['harmless']} decisions"
-    if not report["attacks"] + report["harmless"]:
+    many = report["attacks"] + report["harmless"]
+    if not many:
         return "There is nothing to learn from, so the detector uses its original model."
+    learned = f"Learned from {many} decision{'s' * (many != 1)}"
     if report["used"]:
-        return f"Learned from {what} in {report['seconds']} s. The detector uses the new model from now on."
-    return f"Learned from {what}, but the new model isn't used: {report['why']}."
+        return f"{learned} in {report['seconds']} s. The detector uses the new model from now on."
+    return f"{learned}, but the new model isn't used: {report['why']}."
 
 
 def main() -> None:
