@@ -100,6 +100,7 @@ One wrong decision does no harm, because it weighs little against the old traini
 ## What it can't do
 
 - **It believes you.** Everybody who can open the page can teach the detector, so the page only answers on the computer that it runs on. A company would need a sign-in there.
+- **Only the model learns.** The rules and [the memory](patient.md) stay as they are. If you say that one of their alerts is harmless, the detector remembers that for exactly the same alert, and nothing else changes.
 - **It doesn't learn alone.** The alerts that nobody has judged teach it nothing, and what it has decided itself doesn't either. Detectors that learn from their own answers can be led astray by an attacker who begins slowly. [The research](research.md#learning-from-experience-without-being-fooled) has more about that.
 - **The exam only knows the attacks of the training.** If a wrong decision makes the detector blind for something that isn't in it, the exam doesn't notice.
-- **It keeps who talked with whom.** That is needed to learn from an attack that was missed. It is the addresses, the times and the sizes of the last connections, and never what was said. The file gets about 130 MB big.
+- **It keeps who talked with whom.** That is needed to learn from an attack that was missed. It is the addresses, the times and the sizes of the last connections, and never what was said. The file gets about 130 MB big, and [the memory](patient.md#what-it-remembers) can add 200 MB.

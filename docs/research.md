@@ -26,14 +26,24 @@ There are four ways to find an attack in network traffic. No product uses only o
 | **Habits** over hours and days, for example calls as regular as a clock | [RITA](https://github.com/activecm/rita) | Everything fast |
 | **A model** that learned from recorded attacks | This detector's first version | Attacks that don't look like those in its training |
 
-The rules and the model are in the detector now. Records and habits come next. These papers show how:
+This detector uses all four now. The model came first, then the rules, and then [a memory](patient.md) for records and habits. These papers showed how to find attackers who take their time:
 
 | Attack | How it is found | Paper |
 | --- | --- | --- |
+| Somebody tries one port after the other, very slowly | Count for each caller how many of his calls succeed. An ordinary computer knows which services exist, and a scanner doesn't | [Jung and others](https://doi.org/10.1109/SECPRI.2004.1301325), 2004. [Ring and others](https://doi.org/10.1371/journal.pone.0204507), 2018 |
+| Somebody guesses passwords for weeks | Too slow for every single server. With the logs of all servers together, it shows | [Javed and Paxson](https://www.icir.org/vern/papers/dist-ssh-det.ccs13.pdf), 2013 |
 | An infected computer calls home every hour | Its calls are more regular than people are, and few others call the same address | BAYWATCH, DSN 2016. [MORTON](https://arxiv.org/abs/2008.02003), 2020 |
 | Data leaves the company hidden in DNS questions | Many long names that nobody has asked for before, all under the same domain | [Nadler and others](https://arxiv.org/abs/1709.08395), 2017 |
 | Somebody copies the company's files | A computer sends far more than it did before, to an address that is new | [Marchetti and others](https://doi.org/10.1016/j.comnet.2016.05.018), 2016 |
 | The attacker moves from one computer to the next | Sign-ins that this person never made before | [Hopper](https://arxiv.org/abs/2105.13442), 2021 |
+
+**What follows.** The memory looks for closed ports, slow guessing, regular calls, unusual uploads and new sign-ins. But the papers also have warnings:
+
+- Closed ports aren't always an attack. [Alsaleh and van Oorschot](https://carleton.ca/scs/wp-content/uploads/TR-11-08.pdf) showed in 2011 that the false alarms come from services that come and go. So a port only counts here if it never answered.
+- RITA doesn't raise an alert for every regular call. It gives points, and [a rare or new address gets more of them](https://nhimg.org/rita-beacon-detection-guide). Here, these two questions decide.
+- What Javed and Paxson found needs the servers' logs. On the network, hundreds of attackers who each try one password look like hundreds of people who forgot theirs. So this detector can't find them.
+
+It also doesn't look for data in DNS questions, and it doesn't know which person signs in, only which computer.
 
 Attackers know all of these ways, too. In 1998, [Ptacek and Newsham](https://apps.dtic.mil/sti/citations/ADA391565) described how to hide from a detector, for example by sending two versions of the same words. Their tricks still work against careless ones. So [they are among the tests](rules.md#somebody-who-knows-this-detector).
 

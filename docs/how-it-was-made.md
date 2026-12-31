@@ -114,3 +114,29 @@ A model that learns from what people decide needs three things that I didn't hav
 I also tried to vary how regular the calls are. It didn't help with the others, and with remote control it made things worse, because that is how one recognises it.
 
 **The exam has to stay the same.** It would be obvious to compare each new model with the one before. But then somebody could lead the detector astray in many small steps, and every step would pass. So it is always compared with the original one.
+
+## Attackers who take their time
+
+The model needs three suspicious connections within ten minutes, so a patient attacker gets past it. The memory should change that. To find slow attackers was easy. The hard part was to say nothing about all the others.
+
+**Regular calls are ordinary.** My first version raised an alert about every program that calls a rare address as regularly as a clock. In six weeks of a small company, those were 69 alerts, and almost all of them were about browsers, chats and updates. [patient.md](patient.md#regular-isnt-suspicious) says what helped: to ask whether something is new, to look at the neighbours of an address, and to put everything that one computer does into one alert. Then there were 11.
+
+**The recorder had a clock of its own.** In the recordings of the real company, one computer after the other seemed to call the same server exactly every 30 minutes. They didn't. Their connections stayed open all day, and the company's routers wrote each of them down again every half hour. Now the parts of a connection count as one call.
+
+**My own meter did the same.** When a connection has been silent for 30 seconds, the meter calls it finished. If somebody says something after that, it begins a new one. For the model, that is right. But a chat keeps its connection open all day, and says every few minutes that it is still there. To the memory, that looked like a call every few minutes, as regular as a clock. None of my measurements had shown this, because they put the parts of a connection together themselves. Now the meter keeps in mind for a day which connections are still open.
+
+**An answer can look like a call.** If a recorder misses the question, it writes down the answer as if the server had called. So some servers seemed to try thousands of closed ports. Now such pairs are turned around, or left out.
+
+**Two alerts about one attack are one too many.** The memory also finds a fast port scan, an hour later. So it now looks first whether the model has said it already.
+
+**I took one check out again.** The detector also looked for regular calls between two computers in the same network, because an infected computer may get its orders from another one. In the real company, that raised about three false alerts a day, and no change made it much better. None of my recordings has such an attack, so I couldn't even say what it was good for.
+
+**A weekend made everything new.** At the end, I asked myself what happens if the sensor is off for a few days. Then everything that had begun in the meantime looked new to it, and the alerts said "before that, nobody here had called it". But the sensor couldn't know that. Now it needs three days again after a break, and its alerts say so.
+
+**The tests were green, and there were still mistakes.** Before I called this finished, I read every line again. That is how I found the mistake with the chats, and three more:
+
+- An upload in the last hour of a day went unnoticed, because the detector looked only at the new day by then.
+- Somebody in the network could have filled the disk with made-up computers.
+- The memory wrote down how full it was, under a name in the database that already meant something else: when a person had told the model to forget everything. So a second later, the model would have remembered it again.
+
+Each of them has a test now.

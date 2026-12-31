@@ -2,12 +2,13 @@
 
 This page explains what each kind of attack looks like on the network, what can fool the detector, and what to do first when it raises an alert.
 
-The rules find the first five kinds, and the model the other five.
+The rules find the first five kinds, the model the next five, and the memory the last five.
 
 - [Attack on a known weakness](#attack-on-a-known-weakness), [known malware](#known-malware), [phishing](#phishing), [dangerous website](#dangerous-website), [call to a known bad address](#call-to-a-known-bad-address)
 - [Port scan](#port-scan), [attack on a website](#attack-on-a-website), [password guessing](#password-guessing), [remote control](#remote-control), [denial of service](#denial-of-service)
+- [Slow port scan](#slow-port-scan), [slow password guessing](#slow-password-guessing), [regular calls to a stranger](#regular-calls-to-a-stranger), [unusual upload](#unusual-upload), [sign-ins at many new computers](#sign-ins-at-many-new-computers)
 
-The page says which alerts to look at first. "Look at it now" means that an attack has worked, that somebody may be inside already, or that a server may be down. "It can wait" means that the server has refused every attack. Everything else should be looked at on the same day.
+The page says which alerts to look at first. "Look at it now" means that an attack has worked, that somebody may be inside already, or that a server may be down. "It can wait" means that the server has refused every attack, or that the detector hasn't watched for long enough to know whether something is new. Everything else should be looked at on the same day.
 
 ## What the rules find
 
@@ -86,7 +87,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 
 **False alarms.** Vulnerability scanners and monitoring programs that check many ports. FTP opens a new port for every file, so a big backup looks a little like a scan. There are such backups in the training data, so that the model knows them.
 
-**What it misses.** Somebody patient, who tries one port every few minutes. Or a scan that is spread over many addresses.
+**What it misses.** Somebody patient, who tries one port every few minutes. [The memory](#slow-port-scan) notices most of them. Or a scan that is spread over many addresses.
 
 **If it fires**
 
@@ -122,7 +123,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 
 **False alarms.** A program that still uses an old password and tries it every few seconds. That is worth an alert anyway. Tools like Ansible, which open many short SSH connections one after the other, are in the training data.
 
-**What it misses.** Somebody who tries a few passwords a day, or who uses a new address for every try.
+**What it misses.** Somebody who tries only a few passwords an hour, but [the memory](#slow-password-guessing) may notice him. Or somebody who uses a new address for every try.
 
 **If it fires**
 
@@ -140,7 +141,7 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 
 **False alarms.** A monitoring program that calls a service which nobody else uses looks exactly like a bot. Mail programs, and everything that looks for updates, are regular too. So are computers in the cloud, which ask the provider for their settings again and again. In the 2017 recordings, a rule that only looks for regular calls would have raised 24 false alarms a day.
 
-**What it misses.** Bots that wait for hours, keep a single connection open, or hide behind a well-known service.
+**What it misses.** Bots that call only every hour, but [the memory](#regular-calls-to-a-stranger) may notice them. Bots that keep a single connection open, or hide behind a well-known service.
 
 **If it fires**
 
@@ -165,3 +166,101 @@ An alert needs at least three suspicious connections within ten minutes. Everyth
 1. Check whether the server still answers.
 2. If the attack comes from a few addresses, block them. If it comes from thousands, ask the internet provider for help.
 3. Limit how many connections one address may open, and how long the server waits for a slow visitor.
+
+## What the memory finds
+
+The model only knows the last ten minutes. The memory knows for 30 days who has called whom. Once an hour, it looks for attackers who take their time. An alert comes after hours, or after a day, and it goes on growing as long as the attack does.
+
+What counts here is always the same: is it new, and does anybody else do it? So the detector says less in its first three days, because it can't know yet what is new. [patient.md](patient.md) explains how it works, and how often it is wrong.
+
+### Slow port scan
+
+**The attack.** The same as a [port scan](#port-scan), but with pauses of minutes or hours, so that nobody notices. ([T1046](https://attack.mitre.org/techniques/T1046/))
+
+**On the network.** Single calls that nobody answers, a few of them each hour.
+
+**What the detector looks at.** Whether somebody has tried 20 services in three days that never gave him an answer. If the attacker is inside of the network, every service in the network counts, and also every computer that doesn't answer a ping. Outside, only a few services count that worms and spam programs look for, because file sharing programs try thousands of others.
+
+**False alarms.** Programs that look for printers and other devices. Programs that still look for a server that was switched off long ago. In the university in Prague, about one computer in a hundred did something like that.
+
+**What it misses.** Fewer than 20 ports in three days. Ports that were tried from many different addresses.
+
+**If it fires**
+
+1. Find out which program does it, or who is checking the network on purpose.
+2. Read in the alert which ports did answer. That is what the attacker knows now.
+3. If nobody can explain it, disconnect the computer.
+
+### Slow password guessing
+
+**The attack.** Try a password, wait for half an hour, and try the next one. Many servers only count the wrong passwords of the last few minutes. ([T1110](https://attack.mitre.org/techniques/T1110/))
+
+**On the network.** The same short conversation again and again, for a day or longer.
+
+**What the detector looks at.** At least 12 calls in six different hours to a service where people sign in, like SSH, Remote Desktop or a database. Most of them said the same, got the same answer, and were short. If the attacker is inside of the network, this must also be new.
+
+**False alarms.** Programs that fetch a small file or ask a database every few minutes. If that is new, it looks the same from outside. In the real company, that was one alert a day.
+
+**What it misses.** Mail, because every mail program asks for new mail all day long. Attackers who use a new address for every try.
+
+**If it fires**
+
+1. Look in the log of the server whether these sign-ins failed.
+2. If one of them worked after many others had failed, reset that password first.
+3. Block the address.
+
+### Regular calls to a stranger
+
+**The attack.** A program on an infected computer asks its owner for orders, but only every few minutes, or once an hour. ([T1071](https://attack.mitre.org/techniques/T1071/))
+
+**On the network.** Calls to the same address, all day and all night, with almost the same pause and almost the same size.
+
+**What the detector looks at.** Whether a program has called the same address in 16 different hours, how much the pauses vary, and whether it always says the same. Then the two questions that matter most: has anybody else here called this address or one next to it, and is that new?
+
+If at least three computers begin to call the same new address like that, there is one alert for all of them, and it shouldn't wait.
+
+**False alarms.** Every program that only one person here uses, and that looks for updates or news. In the university in Prague, there were about five of them a day.
+
+**What it misses.** Programs that call at random times, or only every few hours. Programs that get their orders from a well-known service, or from another computer in the same network.
+
+**If it fires**
+
+1. Find out which program on this computer makes the calls.
+2. If somebody knows it, say that it is harmless, and until when.
+3. If nobody knows it, disconnect the computer, but don't switch it off. What is in its memory is evidence.
+
+### Unusual upload
+
+**The attack.** Copy the files of a company to a computer outside, to sell them or to threaten the company with them. ([T1048](https://attack.mitre.org/techniques/T1048/))
+
+**On the network.** A computer sends much more out of the network than it usually does.
+
+**What the detector looks at.** Whether a computer has sent more than 100 MB in one day, and five times more than on any day before.
+
+**False alarms.** Somebody shares a video, or a new backup program sends everything for the first time.
+
+**What it misses.** An attacker who takes only a little every day. A computer that always sends a lot.
+
+**If it fires**
+
+1. Ask the person at this computer what they have sent.
+2. If they don't know anything about it, disconnect the computer.
+3. Find out which files it can read. Then you know what may be gone.
+
+### Sign-ins at many new computers
+
+**The attack.** An attacker who has the password of one person tries it on every computer in the network. Ransomware does the same before it encrypts everything. ([T1021](https://attack.mitre.org/techniques/T1021/))
+
+**On the network.** A computer signs in at others that it has never called before, with Remote Desktop, SSH or the file sharing of Windows.
+
+**What the detector looks at.** Whether a computer did that with ten others in one day.
+
+**False alarms.** The computer of an administrator, or a new program that installs updates everywhere. In the real company, there were three such alerts in two weeks.
+
+**What it misses.** An attacker who takes only one computer a day.
+
+**If it fires**
+
+1. Ask who uses this computer. An administrator can explain it in a minute.
+2. If nobody can, disconnect it now. This is often the last step before the damage.
+3. Look in the logs of the others for what it did there.

@@ -1,4 +1,4 @@
-"""Puts everything that was measured into README.md, docs/model.md and docs/learning.md.
+"""Puts everything that was measured into README.md, docs/model.md, docs/learning.md and docs/patient.md.
 
 python -m training.report
 """
@@ -7,7 +7,8 @@ import json
 import pathlib
 import re
 
-from detector.alerts import KINDS
+from detector.alerts import BY_DAYS, KINDS, duration
+from detector.patient import pause
 
 ROOT = pathlib.Path(__file__).parent.parent
 
@@ -212,10 +213,121 @@ def wrong(results):
     return table(head, rows)
 
 
+def patience(results, by=False):
+    """How long an attack goes on until there is an alert, if the attacker waits between two connections."""
+    kinds, rows = list(results), []
+    for seconds in results[kinds[0]]:
+        cells = []
+        for kind in kinds:
+            one = results[kind][seconds]
+            who = f", {'memory' if one['alert'] in BY_DAYS else 'model'}" if by and one["alert"] else ""
+            cells.append(f"{duration(one['after'])}{who}" if one["alert"] else "no alert")
+        rows.append([pause(int(seconds)), *cells])
+    return table(["Pause between two connections", *(KINDS[kind].name for kind in kinds)], rows)
+
+
+def hours(number):
+    return "half an hour" if number <= 0.5 else f"{number:.0f} hours"
+
+
+def weeks(results):
+    """What the memory said about weeks of recorded calls, for the README."""
+    exercise, university, malware, company = (
+        results[name] for name in ("exercise", "university", "malware", "company")
+    )
+    after = [one["hours"] for one in exercise["attacks"] if one["hours"]]
+    wrong, others = sum(exercise["wrong"].values()), sum(university["wrong"].values())
+    rows = [
+        [
+            f"A small company that was built for an exercise, {exercise['days']} days",
+            f"Real attackers took their time, in {len(exercise['attacks'])} ways",
+            f"It noticed {len(after)} of them, after {hours(min(after))} to {hours(max(after))}. "
+            f"{wrong} other alerts were wrong",
+        ],
+        [
+            f"A university, {university['days']} days, {university['on one day']} computers a day",
+            f"{university['infected']} of them were infected",
+            f"It noticed {university['noticed']} of these. There were {others} alerts about others, "
+            f"and {university['can wait']} of them say that they can wait",
+        ],
+        [
+            f"{malware['recordings']} recordings of computers with real malware",
+            f"In {malware['call a rare address']} of them, it called a rare address in 16 different hours",
+            f"It noticed {malware['noticed']} of these, usually after {malware['usual hours']:.0f} hours",
+        ],
+        [
+            f"Inside a real company, {company['days']} days, {company['on one day']} computers a day",
+            "Nobody knows of an attack",
+            f"{sum(company['wrong'].values())} alerts",
+        ],
+    ]
+    lines = [["Where", "What happened there", "What the detector said"], ["---"] * 3, *rows]
+    return ["| " + " | ".join(line) + " |" for line in lines]
+
+
+def by_kind(wrong):
+    return [[KINDS[kind].name, many] for kind, many in wrong.items()]
+
+
+def exercise(results):
+    rows = [[one["what"], f"after {hours(one['hours'])}" if one["hours"] else "no"] for one in results["attacks"]]
+    return table(["Attack", "Noticed"], rows)
+
+
+def exercise_wrong(results):
+    days, many = results["days"], sum(results["wrong"].values())
+    return [f"In these {days} days, {many} other alerts were wrong. That is one every {days / many:.0f} days."]
+
+
+def university(results):
+    return table(["", "Number"], [
+        ["Computers on one day", results["on one day"]],
+        ["Infected ones", results["infected"]],
+        ["Infected ones that were noticed", results["noticed"]],
+        *([f"Alerts about others: {name.lower()}", many] for name, many in by_kind(results["wrong"])),
+        ["Alerts about others that say \"It can wait\"", results["can wait"]],
+    ])  # fmt: skip
+
+
+def malware(results):
+    return table(["", "Number"], [
+        ["Recordings of 20 hours or more", results["recordings"]],
+        ["All of them together, in days", f"{results['days']:,}"],
+        ["Recordings in which a computer called a rare address in 16 different hours", results["call a rare address"]],
+        ["Noticed", results["noticed"]],
+        ["Usual time until the alert, in hours", f"{results['usual hours']:.0f}"],
+    ])  # fmt: skip
+
+
+def regular(results):
+    return table(["Pairs of a computer and a service", "Number"], [
+        ["As regular as a clock", f"{results['as regular as a clock']:,}"],
+        ["... and new, because they weren't there in the first three days", results["new"]],
+        ["... and rare, because hardly any other computer calls this service", results["new and rare"]],
+    ])  # fmt: skip
+
+
+def company(results):
+    return table(["", "Number"], [
+        ["Computers on one day", results["on one day"]],
+        ["Days", results["days"]],
+        *([f"Alerts: {name.lower()}", many] for name, many in by_kind(results["wrong"])),
+    ])  # fmt: skip
+
+
 def everything():
     """{file: its text with the latest results}"""
     card, results = read("model/card.json"), read("results/another-network.json")
-    learning = read("results/learning.json")
+    learning, slow, long = read("results/learning.json"), read("results/patience.json"), read("results/weeks.json")
+    patient = {
+        "regular": regular(long["company"]),
+        "exercise": exercise(long["exercise"]),
+        "exercise wrong": exercise_wrong(long["exercise"]),
+        "university": university(long["university"]),
+        "malware": malware(long["malware"]),
+        "company": company(long["company"]),
+        "patience in detail": patience(slow, by=True),
+    }
     details = {
         "importance": importance_of(card),
         "test": test_of(card),
@@ -225,11 +337,20 @@ def everything():
         "unknown": unknown_attacks(read("results/unknown-attacks.json")),
     }
     return {
-        "README.md": fill("README.md", {"models": with_so_many_mistakes(results), "learning": in_short(learning)}),
+        "README.md": fill(
+            "README.md",
+            {
+                "patience": patience(slow),
+                "weeks": weeks(long),
+                "models": with_so_many_mistakes(results),
+                "learning": in_short(learning),
+            },
+        ),
         "docs/model.md": fill("docs/model.md", details),
         "docs/learning.md": fill(
             "docs/learning.md", {"told": told(learning), "cloud": cloud(learning), "wrong": wrong(learning)}
         ),
+        "docs/patient.md": fill("docs/patient.md", patient),
     }
 
 
