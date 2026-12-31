@@ -214,7 +214,7 @@ In a second terminal, start the page with `python -m detector.page`. If the mode
 
 For the detector, your network is everything with a private address, like 192.168.1.20. If your computers also have others, as with IPv6, name all of your networks: `--home 192.168.1.0/24,2001:db8:7::/48`. Otherwise, it can't tell who is a stranger.
 
-Only watch networks that are yours, or where you have permission. The rules read what isn't encrypted, and an alert shows the request that it is about. With `--no-rules`, nothing is read. Then only the model decides.
+Only watch networks that are yours, or where you have permission. The rules read what isn't encrypted, and an alert shows the request that it is about. With `--no-rules`, nothing is read. Then only the model and the memory decide.
 
 ### If something goes wrong
 
@@ -234,17 +234,17 @@ Only watch networks that are yours, or where you have permission. The rules read
 | [rules](rules) | The rules for known attacks |
 | [model](model) | The trained model, a card that says what it learned from, and the data for training it again and for the exam |
 | [lab](lab), [docker-compose.yml](docker-compose.yml) | The network to try it on: the server, the office and the six attacks |
-| [training](training) | How the model and the rules were made: labels, models, comparison, the network that I built to learn from, and the program that writes the rules |
+| [training](training) | How the model and the rules were made: labels, models, comparison, the network that I built to learn from, the program that writes the rules, and the weeks of recorded calls for the memory |
 | [tests](tests), [notebooks](notebooks) | Recordings of the lab, what the detector should say about them, and a notebook that repeats the measurements |
 | [docs](docs) | [The kinds of attack](docs/attacks.md), [the rules](docs/rules.md), [the model](docs/model.md), [the memory](docs/patient.md), [how it learns](docs/learning.md), [what the research says](docs/research.md) and [how it was made](docs/how-it-was-made.md) |
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Dsagar12345/network-attack-detector/blob/main/notebooks/check.ipynb) repeats the measurements on one of Google's computers, from the recorded packets to the alerts, and compares them with the numbers here.
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Dsagar12345/network-attack-detector/blob/main/notebooks/check.ipynb) repeats the measurements of the model on one of Google's computers, from the recorded packets to the alerts, and compares them with the numbers here. `python -m training.weeks --help` says how to repeat those of the memory.
 
 To run the tests: `pip install -r requirements.txt`, then the same with `requirements-learning.txt` and `requirements-tests.txt`, then `python -m pytest`. GitHub runs them after every change, also with a real Suricata next to them. Once a week, it starts the whole lab and runs all six attacks, and looks for packages with known weaknesses.
 
 ## Limits
 
-- **Inside an encrypted connection, only the model can help.** The rules read the greeting, and nothing after it. If a website is encrypted, connect the sensor behind the server that decrypts it.
+- **Inside an encrypted connection, only the model and the memory can help.** The rules read the greeting, and nothing after it. If a website is encrypted, connect the sensor behind the server that decrypts it.
 - **Something new has no rule.** The model may notice it, but only if it looks unusual from outside. A single request doesn't.
 - **There is always somebody more patient.** Whoever tries fewer than 20 ports in three days stays unnoticed, and so does a program that calls its owner only every four hours. Ordinary programs do the same, and there are too many of them.
 - **It needs three days to know your network.** Before that, it can't say what is new. Its alerts about regular calls say then that they can wait.
