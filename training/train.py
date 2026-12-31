@@ -116,7 +116,7 @@ def main():
     results = test(args.data, lambda numbers: ask.run(["sure"], {"numbers": numbers})[0])
     card = {
         "about": "Random forest with 200 trees. It says which family of attacks a connection belongs to, if any.",
-        "trained": f"{datetime.date.today():%d %B %Y}",
+        "trained": f"{datetime.date.today():%d %B %Y}".removeprefix("0"),
         "with": {
             "python": platform.python_version(),
             "scikit-learn": sklearn.__version__,

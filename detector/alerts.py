@@ -89,8 +89,40 @@ KINDS = {
         "T1071",
         "Find out which program on {source} called {target}. If nobody knows it, disconnect {source}.",
     ),
+    # And these take hours or days
+    "slow scan": Kind(
+        "Slow port scan",
+        "T1046",
+        "Find out which program on {source} does that, or who is checking the network on purpose. If nobody knows, "
+        "disconnect {source}. Whoever takes so much time may not want to be noticed.",
+    ),
+    "slow guessing": Kind(
+        "Slow password guessing",
+        "T1110",
+        "Look in the log of {target} for the sign-ins from {source}. If one of them worked after many others had "
+        "failed, reset that password first. Then block {source}.",
+    ),
+    "beacon": Kind(
+        "Regular calls to a stranger",
+        "T1071",
+        "Find out which program on {source} calls {target}. If nobody knows it, disconnect {source}, and see who "
+        "else calls {target}.",
+    ),
+    "upload": Kind(
+        "Unusual upload",
+        "T1048",
+        "Ask the person at {source} what they sent to {target}. If they don't know anything about it, disconnect "
+        "{source}, and find out which files it can read.",
+    ),
+    "spread": Kind(
+        "Sign-ins at many new computers",
+        "T1021",
+        "Ask who uses {source}. If it isn't somebody who looks after the other computers, disconnect it. Then look "
+        "in the logs of the others for what it did there.",
+    ),
 }
 BY_RULES = ("exploit", "malware", "phishing", "trap", "listed")
+BY_DAYS = ("slow scan", "slow guessing", "beacon", "upload", "spread")
 SERVICES = {
     21: "FTP",
     22: "SSH",
@@ -200,7 +232,9 @@ def duration(seconds: float) -> str:
         return "less than a second"
     if seconds < 120:
         return f"{seconds:.0f} s"
-    return f"{seconds / 60:.0f} min" if seconds < 7200 else f"{seconds / 3600:.0f} h"
+    if seconds < 7200:
+        return f"{seconds / 60:.0f} min"
+    return f"{seconds / 3600:.0f} h" if seconds < 172800 else f"{seconds / 86400:.0f} days"
 
 
 class Alerts:

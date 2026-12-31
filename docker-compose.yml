@@ -63,6 +63,7 @@ services:
       target: learn
     image: network-attack-detector-learn
     container_name: detector-learn
+    init: true
     environment: *time
     network_mode: none
     cap_drop: [ALL]

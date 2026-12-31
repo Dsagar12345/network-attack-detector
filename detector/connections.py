@@ -22,8 +22,11 @@ PAUSE = 600  # calls to the same service belong together until there is a pause 
 COPY = 0.001  # the same packet again within a millisecond is a copy, made by the switch
 
 Service = tuple[bytes, int, int]  # the target's address, the port, the protocol
+Key = tuple[bytes, bytes, int, int, int]  # source, target, the source's port, the target's, the protocol
 
 ICMP, TCP, UDP, ICMP6 = 1, 6, 17, 58
+ASLEEP = {TCP: 86400, UDP: 60}  # if somebody says something again after so many seconds, he hasn't called again
+MOST_ASLEEP = 50_000
 FIN, SYN, RST, PSH, ACK, BACK = 1, 2, 4, 8, 16, 256  # TCP's flags. BACK is mine: this packet is from the target
 
 IPV4, IPV6, VLAN = b"\x08\x00", b"\x86\xdd", (b"\x81\x00", b"\x88\xa8")
@@ -42,6 +45,7 @@ class Connection:
         "around",
         "begins",
         "flags",
+        "goes_on",
         "last",
         "mark",
         "marked",
@@ -64,6 +68,7 @@ class Connection:
         self.around: tuple[float, ...] = ()
         self.text: Text | None = None  # what was said, if somebody listens
         self.begins: list[int | None] = [None, None]  # the first sequence number of the client and of the server
+        self.goes_on = False  # if it is only the next part of a longer one, and nobody has called again
 
 
 class Habit:
@@ -191,7 +196,9 @@ class Meter:
         self.begun, self.news = list[Connection](), dict[int, Connection]()
         self.held = self.unheard = 0  # so many bytes are kept to be read, and so many connections were too much
         self.puzzles: dict[tuple[bytes, bytes, int, bytes], dict[int, tuple[bytes, bool]]] = {}
-        self.table: dict[tuple[bytes, bytes, int, int, int], Connection] = {}
+        self.table: dict[Key, Connection] = {}
+        # Open connections in which nobody has said anything for a while, with the time of the last word
+        self.asleep: dict[int, OrderedDict[Key, float]] = {protocol: OrderedDict() for protocol in ASLEEP}
         self.done: list[Connection] = []
         self.surroundings = Surroundings()
         self.now = self.next_sweep = 0.0
@@ -201,6 +208,8 @@ class Meter:
         """The next packets are from an earlier time, so what happened until now has nothing to do with them."""
         self.now = self.next_sweep = 0.0
         self.surroundings = Surroundings()
+        for some in self.asleep.values():
+            some.clear()
 
     def add(self, time: float, frame: bytes, length: int) -> None:
         if time > self.now:
@@ -286,6 +295,11 @@ class Meter:
                 self.end(next(iter(table.values())))
             connection = Connection(source, target, source_port, port, protocol, time)
             table[source, target, source_port, port, protocol] = connection
+            if some := self.asleep.get(protocol):
+                last = some.pop((source, target, source_port, port, protocol), None)
+                if last is None:  # perhaps the other side has the first word now
+                    last = some.pop((target, source, port, source_port, protocol), None)
+                connection.goes_on = last is not None and time < last + ASLEEP[protocol] and not flags & SYN
             self.surroundings.start(self.now, source, (target, port, protocol))
             if self.listens:
                 self.begun.append(connection)
@@ -407,6 +421,7 @@ class Meter:
         self.hand_out(old)
         new = Connection(old.source, old.target, old.source_port, old.port, old.protocol, time)
         new.over, new.text, new.begins, old.text = old.over, old.text, old.begins, None
+        new.goes_on = True
         if self.news.pop(id(old), None):
             self.news[id(new)] = new
         self.table[old.source, old.target, old.source_port, old.port, old.protocol] = new
@@ -437,8 +452,13 @@ class Meter:
         now = self.now
         self.next_sweep = now + 1
         self.surroundings.forget(now)
-        for connection in [c for c in self.table.values() if now - c.last > (LINGER if c.over & 4 else IDLE)]:
-            self.end(connection)
+        for c in [c for c in self.table.values() if now - c.last > (LINGER if c.over & 4 else IDLE)]:
+            self.end(c)
+            if not c.over and c.protocol in ASLEEP and (c.goes_on or any(flags & BACK for flags in c.flags[:30])):
+                self.asleep[c.protocol][c.source, c.target, c.source_port, c.port, c.protocol] = c.last
+        for protocol, some in self.asleep.items():
+            while some and (len(some) > MOST_ASLEEP or next(iter(some.values())) < now - ASLEEP[protocol]):
+                some.popitem(last=False)
         if self.listens and int(now) % 5 == 0:
             self.held = sum(c.text.size() for c in self.table.values() if c.text)
 

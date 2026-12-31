@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from detector import memory
 from detector.alerts import Alert
-from detector.page import clock, day, make_app, names
+from detector.page import again, clock, day, make_app, names
 from detector.store import DAYS, NEW_ALERT, TABLES, Store
 
 ROW = {
@@ -99,6 +99,39 @@ def test_nothing_yet(page):
     assert answer.status_code == 200 and "Nothing suspicious so far" in answer.text and "hasn't started" in answer.text
 
 
+@pytest.mark.parametrize("kind, thing, targets, says", [
+    ("control", "control of 10.0.0.1 port 22", 1, "calls to 10.0.0.1, port 22, from any computer"),
+    ("beacon", "beacon to 10.0.0.1 port 22", 1, "calls to 10.0.0.1, port 22, from any computer"),
+    ("beacon", "beacon by 10.0.0.9", 1, "regular calls by 10.0.0.9 to 10.0.0.1"),
+    ("beacon", "beacon by 10.0.0.9", 2, "regular calls by 10.0.0.9 to these addresses"),
+    ("beacon", "beacon by 10.0.0.9 to many", 1, "regular calls by 10.0.0.9 to many strangers"),
+    ("slow scan", "slow scan by 10.0.0.9", 3, "a port scan by 10.0.0.9"),
+    ("slow scan", "slow scan by many strangers", 3, "slow port scan by many strangers"),
+    ("beacon", "beacon by many computers", 3, "regular calls to a stranger by many computers"),
+    ("slow guessing", "slow guessing by 10.0.0.9 at 10.0.0.1 port 22", 1, "10.0.0.9 and port 22 of 10.0.0.1"),
+    ("upload", "upload by 10.0.0.9 to 10.0.0.1", 1, "an upload by 10.0.0.9 to 10.0.0.1"),
+    ("spread", "spread by 10.0.0.9", 3, "sign-ins by 10.0.0.9 at these computers"),
+    ("malware", "2024792 by 10.0.0.9", 1, "this rule and 10.0.0.9"),
+])  # fmt: skip
+def test_what_the_same_means(kind, thing, targets, says):
+    alert = {"kind": kind, "thing": thing, "source": "10.0.0.9", "target": "10.0.0.1", "port": 22}
+    assert again(alert | {"targets": ["10.0.0.1"] * targets}) == says
+
+
+@pytest.mark.parametrize("since, no_room, says", [
+    (1.8e9 - 3600, 0, "After three days, it knows"),
+    (1.8e9 - 5 * 86400, 0, "in the last 5 days"),
+    (1.8e9 - 400 * 86400, 0, "in the last 30 days"),
+    (1.8e9 - 5 * 86400, 50_000, "It had to forget 50,000 pairs"),
+])  # fmt: skip
+def test_what_the_memory_knows(store, page, since, no_room, says):
+    fill(store)
+    assert "who has called whom" not in page.get("/").text, "the sensor may be older than the page"
+    with store.open() as database:
+        database.executemany("INSERT INTO sensor VALUES (?, ?)", [("remembers", since), ("no_room", no_room)])
+    assert says in page.get("/").text and f"detector_pairs_forgotten_total {no_room}" in page.get("/metrics").text
+
+
 def test_overview(store, page):
     fill(store)
     text = page.get("/").text
@@ -113,7 +146,7 @@ def test_overview(store, page):
 
 @pytest.mark.parametrize("when", [-2400, 0, 1.8e9, 1e18])
 def test_any_time_can_be_shown(when):
-    assert re.fullmatch(r"\d\d:\d\d", clock(when)) and re.fullmatch(r"\w+ \d\d \w+ \d+", day(when))
+    assert re.fullmatch(r"\d\d:\d\d", clock(when)) and re.fullmatch(r"\w+ [1-3]?\d \w+ \d+", day(when))
 
 
 def test_the_list_names_the_worst_weakness_first():
@@ -363,7 +396,7 @@ def test_metrics(store, page):
     assert "detector_packets_lost_total 7\n" in text and 'detector_alerts{kind="guessing"} 1\n' in text
     assert "detector_unsure_total 200\n" in text
     assert all(
-        re.fullmatch(r"# (HELP|TYPE) detector_\w+ .+|detector_\w+(\{kind=\"\w+\"\})? [\d.]+", line)
+        re.fullmatch(r"# (HELP|TYPE) detector_\w+ .+|detector_\w+(\{kind=\"[\w ]+\"\})? [\d.]+", line)
         for line in text.splitlines()
     )
 

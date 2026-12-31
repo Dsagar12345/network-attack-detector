@@ -141,6 +141,8 @@ def test_the_sensor_takes_over_a_new_model(store, original, tmp_path, monkeypatc
     sensor.save()
     assert store.sensor()["learned"] == 1
     store.forget_lessons()
+    sensor.save()
+    assert not learner.lessons(), "what the sensor writes down every second must not bring them back"
     learner.look()
     sensor.look_for_model()
     assert said == ["The model has learned from 1 decision.", "The model is the original one again."]

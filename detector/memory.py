@@ -45,7 +45,8 @@ def news(before: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:
     more = [one for one in (*json.loads(now["targets"]), *tried(now)) if one not in known]
     if more:
         found.append("this is new: " + ", ".join(more[:3]) + (f" and {len(more) - 3} more" if len(more) > 3 else ""))
-    if now["kind"] != "control" and now["connections"] >= 10 * before["connections"]:  # regular calls only add up
+    adds_up = now["kind"] in ("control", "beacon")  # regular calls only become more and more
+    if not adds_up and now["connections"] >= 10 * before["connections"]:
         found.append(f"there were {before['connections']:,} connections then, and {now['connections']:,} now")
     if now["urgent"] > before["urgent"]:
         found.append("it is more urgent than then")

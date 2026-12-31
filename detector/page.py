@@ -12,6 +12,7 @@ import math
 import pathlib
 import shutil
 import sqlite3
+import statistics
 import sys
 import time
 from collections.abc import Awaitable, Callable, Iterable
@@ -24,16 +25,17 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .alerts import BY_RULES, KINDS, SERVICES, local
+from .alerts import BY_DAYS, BY_RULES, KINDS, SERVICES, duration, local
 from .features import FIRST_PACKETS
 from .memory import MOST
+from .patient import KEPT, USUAL, pause, service
 from .store import Store
 
 WEB = pathlib.Path(__file__).parent / "web"
 ORDINARY = json.loads((WEB / "ordinary.json").read_text(encoding="utf-8"))  # harmless connections, to compare with
 SILENT = 30  # seconds without a sign of life from the sensor
 SHOWN = 40  # so many findings on the page of an alert
-LEARNS = [kind for kind in KINDS if kind not in BY_RULES]
+LEARNS = [kind for kind in KINDS if kind not in BY_RULES + BY_DAYS]
 FORM_TIME = "%Y-%m-%dT%H:%M"  # as browsers want it
 LEARNING = 600  # seconds. If the program that learns has been silent for longer, it isn't running
 AGAIN = 90  # days. After that, somebody should look at it again
@@ -64,7 +66,41 @@ def clock(when: float, seconds: bool = False) -> str:
 
 
 def day(when: float) -> str:
-    return time.strftime("%A %d %B %Y", local(when))
+    return f"{time.strftime('%A', local(when))} {date(when)} {time.strftime('%Y', local(when))}"
+
+
+def date(when: float) -> str:
+    return time.strftime("%d %B", local(when)).removeprefix("0")
+
+
+def door(alert: dict[str, Any]) -> str:
+    """Which ports an alert is about."""
+    ports = {port for *_, port in alert["reasons"].get("places", [])}
+    if alert["kind"] == "scan" or (alert["kind"] == "slow scan" and len(ports) > 1):
+        return "many ports"
+    return service(alert["port"]) if alert["port"] else ""
+
+
+def again(alert: dict[str, Any]) -> str:
+    """What has to happen again, so that a person's "harmless" counts for that too."""
+    kind, thing, source, target = (alert[key] for key in ("kind", "thing", "source", "target"))
+    if kind == "control" or thing.startswith("beacon to "):
+        return f"calls to {target}, port {alert['port']}, from any computer"
+    if thing.endswith(("by many strangers", "by many computers")):
+        return f"{KINDS[kind].name.lower()} by many {thing.split()[-1]}"
+    if thing.endswith("to many"):
+        return f"regular calls by {source} to many strangers"
+    if kind == "beacon":
+        return f"regular calls by {source} to {target if len(alert['targets']) == 1 else 'these addresses'}"
+    if kind in ("scan", "slow scan"):
+        return f"a port scan by {source}"
+    if kind == "upload":
+        return f"an upload by {source} to {target}"
+    if kind == "spread":
+        return f"sign-ins by {source} at these computers"
+    if kind in BY_RULES and kind != "exploit":
+        return f"this rule and {target if ' at ' in thing else source}"
+    return f"{source} and port {alert['port']} of {target}"
 
 
 def number(value: float) -> str:
@@ -98,9 +134,11 @@ TEMPLATES = jinja2.Environment(
     loader=jinja2.FileSystemLoader(WEB), autoescape=True, trim_blocks=True, lstrip_blocks=True
 )
 TEMPLATES.globals.update(
-    KINDS=KINDS, BY_RULES=BY_RULES, SERVICES=SERVICES, FIRST_PACKETS=FIRST_PACKETS, LIMIT=SILENT,
-    bars=bars, clock=clock, day=day, number=number, amount=amount, level=level, since=since,
+    KINDS=KINDS, BY_RULES=BY_RULES, BY_DAYS=BY_DAYS, SERVICES=SERVICES, FIRST_PACKETS=FIRST_PACKETS, LIMIT=SILENT,
+    again=again, amount=amount, bars=bars, clock=clock, date=date, day=day, door=door, level=level, number=number,
+    pause=pause, since=since, ordinary_pauses=ORDINARY["pauses"], duration=duration, KEPT=KEPT, USUAL=USUAL,
 )  # fmt: skip
+TEMPLATES.filters["median"] = statistics.median
 
 
 def state(store: Store) -> dict[str, Any]:
@@ -146,7 +184,8 @@ def one_alert(store: Store, number: int, **look: Any) -> str | None:
     today = datetime.date.today()
     days = {"today": today, "suggested": today + datetime.timedelta(AGAIN), "latest": today + datetime.timedelta(MOST)}
     shown = {"alert": alert, "findings": important(alert["findings"]), "before": store.before(number), **days}
-    return page.render(**shown, kind=kind, techniques=techniques, ordinary=ordinary, **state(store), **look)
+    most = max((size for _, size in alert["reasons"].get("days", [])), default=0)
+    return page.render(**shown, most=most, kind=kind, techniques=techniques, ordinary=ordinary, **state(store), **look)
 
 
 def learned(store: Store, problem: str = "", given: dict[str, str] | None = None, **look: Any) -> str:
@@ -189,6 +228,7 @@ def metrics(store: Store) -> str:
         ("connections_unheard_total", "counter", sensor.get("unheard", 0), "Connections that were too much to read"),
         ("packets_forged_total", "counter", sensor.get("forged", 0), "Packets that didn't belong to their connection"),
         ("rules_paused_total", "counter", sensor.get("too_slow", 0), "Rules that were too slow, so they got a break"),
+        ("pairs_forgotten_total", "counter", sensor.get("no_room", 0), "Who called whom, forgotten for lack of room"),
     ]
     lines = []
     for name, kind, value, about in values:

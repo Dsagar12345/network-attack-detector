@@ -14,6 +14,7 @@ import ctypes
 import gzip
 import json
 import pathlib
+import signal
 import sqlite3
 import sys
 import threading
@@ -34,6 +35,7 @@ from .listener import Listener
 from .model import FOLDER as MODEL
 from .model import UNSURE, Model
 from .packets import NotARecording, read
+from .patient import HOUR, SAVE, Past
 from .rules import Finding, Rules
 from .store import Store
 
@@ -53,11 +55,13 @@ class Detector:
     """Packets go into the meter, and alerts come out.
 
     The model looks at every connection from outside, and finds attacks that nobody has described yet.
-    The rules read what is said, and find the known ones. Without rules, nothing is read.
+    The rules read what is said, and find the known ones. Without rules, nothing is read. The past
+    helps to find attackers who are too slow for both.
     """
 
-    def __init__(self, model: Model, rules: Rules | None = None) -> None:
+    def __init__(self, model: Model, rules: Rules | None = None, past: Past | None = None) -> None:
         self.model, self.meter, self.alerts = model, Meter(listens=rules is not None), Alerts()
+        self.past, self.next_look = past or Past(), 0.0
         self.listener = Listener(rules) if rules else None
         self.findings: list[Finding] = []
         self.hints: list[tuple] = []
@@ -74,7 +78,8 @@ class Detector:
     def start_over(self) -> None:
         """The next recording is from an earlier time, so nothing that happened until now belongs to it."""
         self.meter.start_over()
-        self.alerts, self.hinted, self.tidied = Alerts(), {}, 0.0
+        self.past.start_over()
+        self.alerts, self.hinted, self.tidied, self.next_look = Alerts(), {}, 0.0, 0.0
         if self.listener:
             self.listener.rules.start_over()
 
@@ -125,6 +130,7 @@ class Detector:
     def judge(self, connections: list[Connection]) -> list[Alert]:
         """Looks at connections that have ended, and returns the alerts that are new."""
         numbers, scores, kinds = self.model.judge(connections)
+        self.past.add(connections, numbers)
         suspicious, new = scores > self.model.threshold, []
         for i in suspicious.nonzero()[0].tolist():
             one = connections[i]
@@ -149,6 +155,16 @@ class Detector:
         unsure = (scores > UNSURE) & ~suspicious
         self.count(len(connections), int(suspicious.sum()), int(unsure.sum()))
         return new
+
+    def look(self, at_last: bool = False) -> list[dict[str, Any]]:
+        """Once an hour, it looks for attackers who take their time. Meanwhile, it only writes down who calls whom."""
+        now = self.meter.now
+        if now < self.next_look and not at_last:
+            if now >= self.past.saved + SAVE:
+                self.past.save(now)
+            return []
+        self.next_look = (now // HOUR + 1) * HOUR
+        return self.past.look(now)
 
     def keep(self, connections: list[Connection], numbers: NDArray, scores: NDArray) -> None:
         """Keeps some of all connections, in case a person finds out later that they were part of an attack."""
@@ -256,10 +272,16 @@ class Sensor:
         for alert in self.detector.know(everything=save) + self.detector.judge(connections):
             self.raised[alert.kind] += not alert.counted
             alert.counted = True
-            what = known.detail(alert) if alert.kind in BY_RULES else alert.detail()
-            self.tell(f"{time.strftime('%H:%M:%S', local(alert.raised or 0))}  {KINDS[alert.kind].name}: {what}")
-        if save or time.monotonic() - self.saved > 1:
+            self.say(alert.raised or 0, alert.kind, known.detail(alert) if alert.kind in BY_RULES else alert.detail())
+        patient, now = self.detector.look(at_last=save), self.detector.meter.now
+        if save or patient or time.monotonic() - self.saved > 1:
             self.save()
+        for row in self.store.notice(patient, now) if patient else []:  # it needs to know what was just saved
+            self.raised[row["kind"]] += 1
+            self.say(now, row["kind"], row["detail"])
+
+    def say(self, when: float, kind: str, what: str) -> None:
+        self.tell(f"{time.strftime('%H:%M:%S', local(when))}  {KINDS[kind].name}: {what}")
 
     def save(self) -> None:
         meter, listener = self.detector.meter, self.detector.listener
@@ -286,6 +308,8 @@ class Sensor:
                 "unheard": meter.unheard,
                 "forged": meter.forged,
                 "too_slow": listener.rules.too_slow if listener else 0,
+                "remembers": self.detector.past.since,
+                "no_room": self.detector.past.no_room,
             },
             hints,
             connections,
@@ -414,28 +438,35 @@ def give_back() -> None:
         ctypes.CDLL(None).malloc_trim(0)
 
 
+def is_recording(name: str) -> bool:
+    return pathlib.Path(name).suffix in (".pcap", ".pcapng", ".cap", ".gz") or pathlib.Path(name).is_file()
+
+
 def watch(sensor: Sensor, sources: list[str]) -> None:
     """Reads the recordings, or watches the network card until somebody presses Ctrl+C."""
-    if sources == ["-"]:
-        sensor.live(sys.stdin.buffer)
-    elif pathlib.Path(sources[0]).suffix in (".pcap", ".pcapng", ".cap", ".gz") or pathlib.Path(sources[0]).is_file():
+    if is_recording(sources[0]):
         begin = time.time()
         for name in sources:
             with (gzip.open if name.endswith(".gz") else open)(name, "rb") as file:
                 sensor.recording(cast(BinaryIO, file))
         packets, alerts = sensor.detector.meter.packets, sum(sensor.raised.values())
         print(f"{packets:,} packets in {time.time() - begin:.0f} s, {alerts} alerts.")
-    else:
+        return
+    if sources != ["-"]:
         sensor.capture = Capture(sources[0], whole=sensor.detector.listener is not None)
         print(f"Watching {sources[0]}. Press Ctrl+C to stop.", flush=True)
-        try:
-            sensor.live(sensor.capture.packets)
+    try:
+        # Python itself wants sys.stdin back at the end, and it would crash if the other thread was still reading it
+        sensor.live(sensor.capture.packets if sensor.capture else open(0, "rb", closefd=False))
+        if sensor.capture:
             sys.exit("The capture ended: " + "; ".join(sensor.capture.messages))
-        except KeyboardInterrupt:
-            pass
-        finally:
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if sensor.capture:
             sensor.capture.stop()
-            sensor.save()
+        sensor.save()
+        sensor.detector.past.save()
 
 
 def main() -> None:
@@ -446,6 +477,7 @@ def main() -> None:
     parser.add_argument("--no-rules", action="store_true", help="look only at the packets' headers, and read nothing")
     parser.add_argument("--home", help='your networks, like "10.1.0.0/16,192.168.7.0/24" (default: all private ones)')
     args = parser.parse_args()
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # Docker stops it like this, and that is like Ctrl+C
     try:
         store = Store(args.database)
         what = args.source[0] if len(args.source) == 1 else f"{len(args.source)} recordings"
@@ -454,8 +486,9 @@ def main() -> None:
             rules = Rules({"HOME_NET": f"[{args.home}]"} if args.home else None).load(*(args.rules or [RULES]))
             print(f"{len(rules.all):,} rules for known attacks.", flush=True)
         learned = args.database.parent / "model"  # learn.py puts it there
+        past = Past("" if is_recording(args.source[0]) else store.path, args.home or "")
         sensor = Sensor(
-            Detector(find_model(learned), rules), store, what, lambda text: print(text, flush=True), learned
+            Detector(find_model(learned), rules, past), store, what, lambda text: print(text, flush=True), learned
         )
         give_back()
         watch(sensor, args.source)

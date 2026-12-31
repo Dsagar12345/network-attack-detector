@@ -100,7 +100,7 @@ def main():
     lines += [
         "",
         f"The ordinary work at the office raised {alarms}. "
-        f"In total, the sensor saw {seen}. Measured on {time.strftime('%d %B %Y')}.",
+        f"In total, the sensor saw {seen}. Measured on {time.strftime('%d %B %Y').removeprefix('0')}.",
     ]
     text = "\n".join(lines)
     print(text)

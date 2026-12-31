@@ -8,7 +8,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from detector import connections as rules
-from detector.connections import BACK, Surroundings
+from detector.connections import BACK, TCP, UDP, Surroundings
 
 ADDRESS = {CLIENT: bytes([10, 0, 0, 5]), SERVER: bytes([10, 0, 0, 80])}
 
@@ -98,6 +98,55 @@ def test_long_connection_is_cut():
 def test_silence_ends_a_connection():
     found, _ = connections(Talk().source(size=10).source(size=10, after=rules.IDLE + 2).packets)
     assert len(found) == 2
+
+
+def still_open(pause, words=4, back=False, **about):
+    """A connection in which somebody says every now and then that he is still there."""
+    talk = Talk(**about)
+    if about.get("protocol") != UDP:
+        talk.source(SYN).target(SYN | ACK)
+    talk.source(size=10).target(size=10)
+    for _ in range(words):
+        (talk.target if back else talk.source)(size=10, after=pause)
+        (talk.source if back else talk.target)(size=10)
+    return talk
+
+
+@pytest.mark.parametrize("protocol, pause, goes_on", [
+    (TCP, 20, True), (TCP, 200, True), (TCP, 80_000, True), (TCP, 90_000, False), (UDP, 45, True), (UDP, 90, False)
+])  # fmt: skip
+@pytest.mark.parametrize("back", [False, True], ids=["the client speaks", "the server speaks"])
+def test_a_silent_connection_is_still_the_same(protocol, pause, goes_on, back):
+    """Chats and remote control keep a connection open for days. That is one call, and not one every minute."""
+    found, _ = connections(still_open(pause, back=back, protocol=protocol, source_port=40000, port=45000).packets)
+    assert len(found) >= 2 and [one.goes_on for one in found] == [False] + [goes_on] * (len(found) - 1)
+
+
+def test_who_hangs_up_has_to_call_again():
+    """The same ports, a few minutes later."""
+    for before in (Talk().visit(), Talk().source(SYN).target(RST | ACK), still_open(200)):
+        found, _ = connections(before.source(SYN, after=200).target(SYN | ACK).source(size=10).packets)
+        assert not found[-1].goes_on
+
+
+def test_somebody_else_is_no_part_of_it():
+    """Its beginning is missing, but it has nothing to do with the silent connection of the other one."""
+    other = Talk(1100, source_port=50001).source(size=10).target(size=10)
+    found, _ = connections([*still_open(200).packets, *other.packets])
+    assert [one.goes_on for one in found if one.source_port == 50001] == [False]
+
+
+def test_a_scan_leaves_no_open_connections(monkeypatch):
+    """Nobody has answered, so there is nothing that could go on. And if there is too much, the oldest has to go."""
+    monkeypatch.setattr(rules, "MOST_ASLEEP", 100)
+    scan = [packet for port in range(1, 500) for packet in Talk(1000 + port / 9, port=port).source(SYN).packets]
+    _, meter = connections([*scan, *Talk(2000).visit().packets], everything=False)
+    assert not meter.asleep[TCP]
+    many = [packet for port in range(500) for packet in still_open(1, begin=1000 + port, port=port + 1).packets]
+    _, meter = connections([*many, *Talk(2000).visit().packets], everything=False)
+    assert len(meter.asleep[TCP]) == 100
+    meter.start_over()
+    assert not meter.asleep[TCP]
 
 
 def test_same_ports_again():

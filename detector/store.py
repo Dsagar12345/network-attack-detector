@@ -159,6 +159,11 @@ OLD_ALERTS = """
 DELETE FROM alerts WHERE last_seen < :before AND coalesce(until, '') < :today
   AND (verdict IS NULL OR repeats IS NOT NULL OR last_seen < :year)
 """
+# What patient.py finds goes on for days
+QUIET_DAYS = 3 * 86400
+SAME_LATELY = "SELECT * FROM alerts WHERE thing = :thing AND last_seen > :last_seen - :quiet ORDER BY id DESC LIMIT 1"
+FASTER = {"slow scan": "scan", "slow guessing": "guessing", "beacon": "control"}  # what the model calls the same
+
 TAKE_OVER = "UPDATE alerts SET verdict = :verdict, note = :note, repeats = :repeats WHERE id = :id"
 
 # What a person should look at now comes first, or somebody could hide it behind hundreds of new alerts.
@@ -327,6 +332,38 @@ class Store:
             before = database.execute("SELECT * FROM alerts WHERE id = ?", [now["repeats"]]).fetchone()
             if before is None or memory.news(before, now):
                 database.execute(TAKE_OVER, self._verdict(None) | {"id": number})
+
+    def notice(self, found: Iterable[Mapping[str, Any]], now: float) -> list[dict[str, Any]]:
+        """Saves what patient.py has found, and returns what is new.
+
+        The same thing stays the same alert, until it has been quiet for three days.
+        """
+        new = list[dict[str, Any]]()
+        with self.open() as database:
+            for row in found:
+                before = database.execute(SAME_LATELY, {"quiet": QUIET_DAYS} | dict(row)).fetchone()
+                if before and before["verdict"] == "harmless" and memory.news(before, row):
+                    before = None  # a person has seen the old one, but not this
+                if before and row["connections"] < before["connections"]:  # it is ending, and an alert never shrinks
+                    database.execute("UPDATE alerts SET last_seen = ? WHERE id = ?", [row["last_seen"], before["id"]])
+                elif before:
+                    database.execute(SAME_ALERT, dict(row) | {"id": before["id"]})
+                    self._look_again(database, before["id"])
+                elif not self._noticed(database, row):
+                    new.append(dict(row) | {"raised": now})
+                    verdict = self._verdict(self._harmless_before(database, row), memory.sample())
+                    database.execute(NEW_ALERT, new[-1] | verdict)
+        return new
+
+    @staticmethod
+    def _noticed(database: sqlite3.Connection, row: Mapping[str, Any]) -> bool:
+        """Whether the model has raised an alert about the same already. Then a second one says nothing new."""
+        since = {"faster": FASTER.get(row["kind"]), "source": row["source"], "since": row["last_seen"] - QUIET_DAYS}
+        some = database.execute(
+            "SELECT targets FROM alerts WHERE kind = :faster AND source = :source AND last_seen > :since", since
+        ).fetchall()
+        known = {target for one in some for target in json.loads(one["targets"])}
+        return bool(some) and (row["kind"] == "slow scan" or known.issuperset(json.loads(row["targets"])))
 
     def clean_up(self, now: float | None = None) -> None:
         now = now or time.time()

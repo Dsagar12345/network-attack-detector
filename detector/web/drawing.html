@@ -15,3 +15,13 @@ cable: the orange pair sends, and the green one receives. -#}
   {% endfor %}
 </svg>
 {% endmacro %}
+{#- Bars that stand next to each other, the longest one as tall as the drawing. -#}
+{% macro columns(values, name, high=90, wide=9) %}
+{% set most = [values | max, 1] | max %}
+<svg class="drawing" viewBox="0 0 {{ values | length * wide }} {{ high }}" width="{{ values | length * wide }}" height="{{ high }}" role="img" aria-label="{{ values | length }} bars">
+  {% for value in values %}
+  {% set tall = [high * value / most, 1] | max %}
+  <g><title>{{ name(value) }}</title><rect class="row" x="{{ loop.index0 * wide }}" width="{{ wide }}" height="{{ high }}"/><rect class="sent" x="{{ loop.index0 * wide }}" y="{{ (high - tall) | round(1) }}" width="{{ wide - 2 }}" height="{{ tall | round(1) }}"/></g>
+  {% endfor %}
+</svg>
+{% endmacro %}

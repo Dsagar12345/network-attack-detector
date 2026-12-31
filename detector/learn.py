@@ -248,7 +248,7 @@ class Learner:
                 "file": f"{checksum[:16]}.onnx",
                 "sha256": checksum,
                 "original": self.card["sha256"],
-                "trained": time.strftime("%d %B %Y"),
+                "trained": time.strftime("%d %B %Y").removeprefix("0"),
                 "learned": {"attacks": attacks, "harmless": len(lessons) - attacks},
             }
             (new / card["file"]).write_bytes((new / "detector.onnx").read_bytes())
