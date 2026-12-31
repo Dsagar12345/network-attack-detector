@@ -60,7 +60,8 @@ class Model:
         usual, rarely_above = np.array([self.card["usual"][service][name] for name in NAMES], np.float32).T
         here = np.median(numbers, 0)
         beyond = (here - usual) / np.maximum(rarely_above - usual, 1e-3)
-        unusual = np.where(here > rarely_above, 100 + beyond, np.abs(np.log((here + 1) / (usual + 1))))
+        ratio = np.maximum(here + 1, 1e-3) / (usual + 1)  # if somebody has set the clock back, a time can be negative
+        unusual = np.where(here > rarely_above, 100 + beyond, np.abs(np.log(ratio)))
         score = float((1 - self.ask(numbers)[:, 0]).mean())
         found: list[dict[str, Any]] = []
         for group, names in GROUPS.items():

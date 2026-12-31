@@ -349,6 +349,16 @@ def test_after_a_break_nobody_knows_what_is_new():
     assert only(play(later, past))["urgent"] == 2, "and three days later, it knows again"
 
 
+@pytest.mark.parametrize("begin", [-3e9, -DAY, 0, 1e13, 1e18])
+def test_any_clock(begin):
+    """A recording can contain any time. Nobody should be able to stop the detector with that."""
+    past = Past()
+    for i in range(400):
+        past.call(begin + 300 * i, raw(ME), raw(STRANGER), 443, TCP, 2**40, 2**63)
+        past.look(begin + 300 * i)
+    past.look(BEGIN)
+
+
 def test_a_clock_that_was_wrong():
     """Small computers without a battery begin in 1970, or wherever they were. Then their clock jumps."""
     past = Past()

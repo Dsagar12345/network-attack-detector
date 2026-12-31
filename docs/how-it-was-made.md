@@ -133,10 +133,11 @@ The model needs three suspicious connections within ten minutes, so a patient at
 
 **A weekend made everything new.** At the end, I asked myself what happens if the sensor is off for a few days. Then everything that had begun in the meantime looked new to it, and the alerts said "before that, nobody here had called it". But the sensor couldn't know that. Now it needs three days again after a break, and its alerts say so.
 
-**The tests were green, and there were still mistakes.** Before I called this finished, I read every line again. That is how I found the mistake with the chats, and three more:
+**The tests were green, and there were still mistakes.** Before I called this finished, I read every line again. I also gave the detector 13 million damaged packets, while its clock jumped back and forth. That is how I found the mistake with the chats, and four more:
 
 - An upload in the last hour of a day went unnoticed, because the detector looked only at the new day by then.
 - Somebody in the network could have filled the disk with made-up computers.
 - The memory wrote down how full it was, under a name in the database that already meant something else: when a person had told the model to forget everything. So a second later, the model would have remembered it again.
+- A recording with an impossible time, long after the year 2106, stopped the detector.
 
 Each of them has a test now.

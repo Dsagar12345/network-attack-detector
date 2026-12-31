@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import pathlib
+import random
 import struct
 import subprocess
 import sys
@@ -17,8 +18,10 @@ from handmade import ACK, RST, SYN, Talk, pcap
 from detector.features import NAMES
 from detector.model import FOLDER, Model
 from detector.packets import read
+from detector.patient import Past
+from detector.rules import Rules
 from detector.store import Store
-from detector.watch import Detector, Sensor
+from detector.watch import RULES, Detector, Sensor
 
 RECORDINGS = pathlib.Path(__file__).parent / "recordings"
 EXPECTED = json.loads((RECORDINGS / "recordings.json").read_text(encoding="utf-8"))
@@ -140,6 +143,27 @@ def test_live_with_garbage(sensor):
     assert [alert["kind"] for alert in wait_for_alert(sensor)] == ["scan"]
     pipe.close()
     assert sensor.detector.meter.broken > 0
+
+
+def test_damaged_packets_and_a_clock_that_jumps(model, tmp_path):
+    """The whole detector, with its rules and its memory. Whatever comes, it has to go on."""
+    chance, store = random.Random(1), Store(tmp_path / "test.db")
+    sensor = Sensor(Detector(model, Rules().load(RULES), Past(store.path)), store, "test", tell=lambda text: None)
+    packets, now = [frame[:200] for name in EXPECTED for _, frame in play(name)[:3000]], 1.8e9
+    for i in range(30_000):
+        frame = bytearray(chance.choice(packets))
+        for _ in range(chance.choice([0, 1, 2, 8])):
+            frame[chance.randrange(12, min(54, len(frame)))] = chance.randrange(256)
+        now += chance.expovariate(100)
+        if i % 1000 == 0:
+            now = chance.choice([now + 4000, now + 300_000, now - 5000, now - 200_000, 0.0, 1.8e9, 1e13])
+        sensor.detector.meter.add(now, bytes(frame), len(frame))
+        if i % 500 == 0:
+            connections = sensor.detector.meter.finished()
+            sensor.detector.hear()
+            sensor.step(connections)
+    sensor.step(sensor.detector.meter.finished(everything=True), save=True)
+    assert sensor.detector.meter.packets == 30_000 and sensor.store.alerts()
 
 
 def test_capture_that_breaks_is_no_secret(sensor):

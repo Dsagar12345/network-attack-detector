@@ -284,6 +284,7 @@ class Past:
         """One call. A long connection comes in several parts, and then all but the first one only go on."""
         if means_everybody(target):
             return
+        time = possible(time)
         if not goes_on:
             key = source, target, port, protocol
             pair = self.now.get(key)
@@ -300,6 +301,7 @@ class Past:
 
     def save(self, now: float = 0.0) -> None:
         """Writes down what happened since the last time."""
+        now = possible(now)
         if now:
             self.watch(now)
         with self.database as database:
@@ -346,6 +348,7 @@ class Past:
 
     def look(self, now: float) -> list[dict[str, Any]]:
         """Everything that looks like a patient attacker, ready for the database."""
+        now = possible(now)
         self.save(now)
         self.forget(now)
         kinds = self.scans, self.guesses, self.regular, self.uploads, self.spreads
@@ -591,6 +594,11 @@ class Past:
             "targets": json.dumps((targets or [target])[:1000]),
             "reasons": json.dumps({"why": why} | more),
         }
+
+
+def possible(time: float) -> float:
+    """A recording can contain any time, but the database has no room for those before 1970 and after 2106."""
+    return 0.0 if time < 0 else LARGEST if time > LARGEST else time
 
 
 def means_everybody(raw: bytes) -> bool:
