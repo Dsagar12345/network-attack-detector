@@ -10,7 +10,7 @@ import sys
 import time
 
 import pytest
-from handmade import ACK, SYN, Talk, pcap
+from handmade import ACK, FIN, RST, SYN, Talk, pcap
 
 from detector import memory, patient
 from detector.connections import ICMP, TCP, UDP
@@ -114,6 +114,30 @@ def test_a_server_that_is_off_is_no_closed_port():
 def test_file_sharing_tries_thousands_of_strangers():
     peers = [call(30 * i, target=f"198.51.{i // 200}.{1 + i % 200}", port=6881 + i, received=0) for i in range(900)]
     assert not play(peers) and not play([(*one[:4], UDP, *one[5:]) for one in peers])
+
+
+def files(many, begin=0.0):
+    """FTP opens another port for every file. If somebody sends one, the server only says that it got it."""
+    for i in range(many):
+        talk = Talk(BEGIN + begin + 900 * i, source=ME, target=SERVER, port=40000 + i, source_port=50000 + i)
+        talk.source(SYN).target(SYN | ACK).source().source(size=1200).target().source(size=900).target()
+        yield from talk.source(ACK | FIN).target(ACK | FIN).source().packets
+
+
+def knocks(ports, begin=0.0, opened=()):
+    """What Nmap does: it never finishes the greeting, and hangs up if a port is open."""
+    for i, port in enumerate(ports):
+        talk = Talk(BEGIN + begin + 900 * i, source="10.0.0.66", target=SERVER, port=port).source(SYN)
+        yield from (talk.target(SYN | ACK).source(RST) if port in opened else talk.target(RST | ACK)).packets
+
+
+def test_open_ports_that_say_nothing(tmp_path):
+    """Somebody sends 40 files, and somebody else tries 40 ports. Both get no data back."""
+    sensor = Sensor(Detector(Model()), Store(tmp_path / "test.db"), "test", tell=lambda text: None)
+    sensor.recording(pcap(sorted([*files(40), *knocks(range(70, 110), opened=(80, 100))], key=lambda one: one[0])))
+    (alert,) = sensor.store.alerts()
+    assert alert["source"] == "10.0.0.66" and "38 ports of 10.0.0.80" in alert["detail"], "two of them are open"
+    assert "it also got answers: port 80 (web), port 100." in " ".join(alert["reasons"]["why"])
 
 
 def test_a_worm_tries_the_same_port_everywhere():
@@ -399,12 +423,12 @@ def test_pairs_can_be_put_together_in_any_order():
     times = [BEGIN + chance.uniform(0, 50 * HOUR) for _ in range(60)]
     whole = Pair(times[0], times[0])
     for when in times:
-        whole.call(when, 1, 1)
+        whole.call(when, 1, 1, True)
     parts = []
     for some in (times[:20], times[20:35], times[35:]):
         parts.append(Pair(some[0], some[0]))
         for when in some:
-            parts[-1].call(when, 1, 1)
+            parts[-1].call(when, 1, 1, True)
     parts[1].add(parts[0])
     parts[1].add(parts[2])
     for name in ("first", "last", "calls", "answers", "hours"):

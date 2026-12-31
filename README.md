@@ -75,9 +75,9 @@ I played three attacks of the lab in slow motion. This is how long each of them 
 | 10 seconds | 51 s | 44 s | 41 s |
 | 60 seconds | 61 min | 6 min | 4 min |
 | 5 minutes | 2 h | 6 h | 25 min |
-| 30 minutes | 10 h | 6 h | 16 h |
-| 60 minutes | 20 h | 12 h | 17 h |
-| 2 hours | 41 h | 24 h | 34 h |
+| 30 minutes | 12 h | 6 h | 16 h |
+| 60 minutes | 24 h | 12 h | 17 h |
+| 2 hours | 47 h | 24 h | 34 h |
 | 4 hours | no alert | 2 days | no alert |
 <!-- end patience -->
 
@@ -91,7 +91,7 @@ To find slow attackers is the easy part. The hard part is to say nothing about o
 | A small company that was built for an exercise, 41 days | Real attackers took their time, in 6 ways | It noticed 5 of them, after half an hour to 16 hours. 3 other alerts were wrong |
 | A university, 9 days, 608 computers a day | 10 of them were infected | It noticed 10 of these. There were 60 alerts about others, and 51 of them say that they can wait |
 | 161 recordings of computers with real malware | In 102 of them, it called a rare address in 16 different hours | It noticed 88 of these, usually after 16 hours |
-| Inside a real company, 14 days, 604 computers a day | Nobody knows of an attack | 12 alerts |
+| Inside a real company, 14 days, 604 computers a day | Nobody knows of an attack | 8 alerts |
 <!-- end weeks -->
 
 [docs/patient.md](docs/patient.md) has the details, and what it still misses.

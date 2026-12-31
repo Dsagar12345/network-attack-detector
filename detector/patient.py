@@ -65,7 +65,7 @@ ADMIN = {22, 23, 135, 139, 445, 3389, 5900, 5985, 5986}  # who gets in here can 
 WANTED = SIGN_IN | ADMIN | {25, 2323, 5555, 6379, 7547}
 TIME_SERVICE = 123  # every computer asks for the time, as regularly as a clock
 
-SENT, RECEIVED = NAMES.index("bytes from source"), NAMES.index("bytes from target")
+SENT, RECEIVED, ACCEPTED = map(NAMES.index, ("bytes from source", "bytes from target", "call accepted"))
 MASK = (1 << WINDOW) - 1
 VISIT = struct.Struct("<LLL")  # when, and how many bytes were sent and received
 LARGEST = 2**32 - 1
@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS pairs (         -- who has called whom in the last 30
     new         INTEGER NOT NULL,          -- 1 if the detector had been watching for three days before that
     last        REAL NOT NULL,
     calls       INTEGER NOT NULL,
-    answers     INTEGER NOT NULL,          -- how many of them got data back
+    answers     INTEGER NOT NULL,          -- how many of them somebody answered, even if he had nothing to say
     hours       INTEGER NOT NULL,          -- a bit for each of the last 60 hours. The lowest is that of the last call
     visits      BLOB NOT NULL,             -- the latest ones: when, and how many bytes were sent and received
     PRIMARY KEY (source, target, port, protocol)
@@ -165,9 +165,9 @@ class Pair:
         self.first, self.last, self.calls, self.answers, self.hours = first, last, calls, answers, hours
         self.visits: list[tuple[float, int, int]] = list(VISIT.iter_unpack(visits))
 
-    def call(self, time: float, sent: int, received: int) -> None:
+    def call(self, time: float, sent: int, received: int, answered: bool) -> None:
         self.calls += 1
-        self.answers += received > 0
+        self.answers += answered
         self.mark(time, 1)
         if not self.visits or abs(time - self.visits[-1][0]) >= TOGETHER:
             self.visits.append((time, sent, received))
@@ -264,11 +264,10 @@ class Past:
     # What it remembers
 
     def add(self, connections: list[Connection], numbers: NDArray) -> None:
-        sizes = numbers[:, [SENT, RECEIVED]].tolist()
-        for one, (sent, received) in zip(connections, sizes, strict=True):
-            self.call(
-                one.times[0], one.source, one.target, one.port, one.protocol, int(sent), int(received), one.goes_on
-            )
+        some = numbers[:, [SENT, RECEIVED, ACCEPTED]].tolist()
+        for one, (sent, received, accepted) in zip(connections, some, strict=True):
+            who = one.source, one.target, one.port, one.protocol
+            self.call(one.times[0], *who, int(sent), int(received), one.goes_on, accepted > 0)
 
     def call(
         self,
@@ -280,8 +279,12 @@ class Past:
         sent: int,
         received: int,
         goes_on: bool = False,
+        accepted: bool = False,
     ) -> None:
-        """One call. A long connection comes in several parts, and then all but the first one only go on."""
+        """One call. A long connection comes in several parts, and then all but the first one only go on.
+
+        A server can accept a call without saying anything, for example if somebody sends it a file.
+        """
         if means_everybody(target):
             return
         time = possible(time)
@@ -290,7 +293,7 @@ class Past:
             pair = self.now.get(key)
             if pair is None:
                 pair = self.now[key] = Pair(time, time)
-            pair.call(time, sent, received)
+            pair.call(time, sent, received, accepted or received > 0)
         if sent and self.inside(source) and not self.inside(target):
             day = int(time // DAY)
             self.sent[source, day, b""] += sent
@@ -421,7 +424,8 @@ class Past:
             if row["outside"] & 1 or row["new"]:
                 how = rhythm(row)
                 often = how.hours >= GUESS_HOURS and len(how.pauses) >= GUESSES - 1
-                if often and max(how.sent, how.received) <= SHORT and min(how.alike, how.answered) >= ALIKE:
+                short = 0 < how.received <= SHORT and how.sent <= SHORT
+                if often and short and min(how.alike, how.answered) >= ALIKE:
                     found[row["source"], row["port"]].append((row, how))
         for (source, port), some in found.items():
             row, how = max(some, key=lambda one: one[0]["calls"])
@@ -543,8 +547,9 @@ class Past:
     def spreads(self, now: float) -> Iterator[dict[str, Any]]:
         """A computer that suddenly signs in at many others."""
         found: defaultdict[str, list[sqlite3.Row]] = defaultdict(list)
-        for row in self.database.execute(SPREAD, [now - DAY]).fetchall():
-            found[row["source"]].append(row)
+        for row in self.database.execute(SPREAD, [now - DAY]):
+            if any(received for *_, received in VISIT.iter_unpack(row["visits"])):  # an open port isn't a sign-in yet
+                found[row["source"]].append(row)
         for source, some in found.items():
             targets, ports = Counter(row["target"] for row in some), Counter(row["port"] for row in some)
             if len(targets) < NEW:

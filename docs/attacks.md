@@ -199,7 +199,7 @@ What counts here is always the same: is it new, and does anybody else do it? So 
 
 **What the detector looks at.** At least 12 calls in six different hours to a service where people sign in, like SSH, Remote Desktop or a database. Most of them said the same, got the same answer, and were short. If the attacker is inside of the network, this must also be new.
 
-**False alarms.** Programs that fetch a small file or ask a database every few minutes. If that is new, it looks the same from outside. In the real company, that was one alert a day.
+**False alarms.** Programs that fetch a small file or ask a database every few minutes. If that is new, it looks the same from outside. In the real company, that was six alerts in two weeks.
 
 **What it misses.** Mail, because every mail program asks for new mail all day long. Attackers who use a new address for every try.
 
@@ -255,7 +255,7 @@ If at least three computers begin to call the same new address like that, there 
 
 **What the detector looks at.** Whether a computer did that with ten others in one day.
 
-**False alarms.** The computer of an administrator, or a new program that installs updates everywhere. In the real company, there were three such alerts in two weeks.
+**False alarms.** The computer of an administrator, or a new program that installs updates everywhere. In the real company, there were two such alerts in two weeks.
 
 **What it misses.** An attacker who takes only one computer a day.
 

@@ -14,15 +14,15 @@
   },
   "1800": {
    "alert": "slow scan",
-   "after": 36817
+   "after": 44241
   },
   "3600": {
    "alert": "slow scan",
-   "after": 73634
+   "after": 84750
   },
   "7200": {
    "alert": "slow scan",
-   "after": 147268
+   "after": 169500
   },
   "14400": {
    "alert": null,

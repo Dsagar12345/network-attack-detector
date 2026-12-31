@@ -2754,7 +2754,7 @@
   "new": 225,
   "new and rare": 21,
   "wrong": {
-   "slow guessing": 10,
+   "slow guessing": 6,
    "spread": 2
   },
   "alerts": [
@@ -2795,7 +2795,7 @@
     "why": [
      "96% of the calls said the same, and 100% got the same answer. A wrong password always looks the same from outside.",
      "The usual pause between two of them is 2 minutes.",
-     "It began on Monday, 05 January at 17:44. Before that, 10.251.207.64 had never signed in there."
+     "It began on Monday, 5 January at 17:44. Before that, 10.251.207.64 had never signed in there."
     ]
    },
    {
@@ -2811,7 +2811,7 @@
     "why": [
      "96% of the calls said the same, and 100% got the same answer. A wrong password always looks the same from outside.",
      "The usual pause between two of them is 2 minutes.",
-     "It began on Tuesday, 06 January at 17:24. Before that, 10.138.70.152 had never signed in there."
+     "It began on Tuesday, 6 January at 17:24. Before that, 10.138.70.152 had never signed in there."
     ]
    },
    {
@@ -2827,7 +2827,7 @@
     "why": [
      "90% of the calls said the same, and 100% got the same answer. A wrong password always looks the same from outside.",
      "The usual pause between two of them is 2 minutes.",
-     "It began on Tuesday, 06 January at 17:23. Before that, 10.167.25.192 had never signed in there."
+     "It began on Tuesday, 6 January at 17:23. Before that, 10.167.25.192 had never signed in there."
     ]
    },
    {
@@ -2843,7 +2843,7 @@
     "why": [
      "92% of the calls said the same, and 100% got the same answer. A wrong password always looks the same from outside.",
      "The usual pause between two of them is 2 minutes.",
-     "It began on Tuesday, 06 January at 17:04. Before that, 10.206.40.24 had never signed in there."
+     "It began on Tuesday, 6 January at 17:04. Before that, 10.206.40.24 had never signed in there."
     ]
    },
    {
@@ -2859,55 +2859,7 @@
     "why": [
      "90% of the calls said the same, and 100% got the same answer. A wrong password always looks the same from outside.",
      "The usual pause between two of them is 2 minutes.",
-     "It began on Tuesday, 06 January at 17:32. Before that, 10.84.107.24 had never signed in there."
-    ]
-   },
-   {
-    "kind": "slow guessing",
-    "thing": "slow guessing by 10.133.180.72 at 10.110.19.119 port 22",
-    "source": "10.133.180.72",
-    "detail": "10.133.180.72 called port 22 (SSH) of 10.110.19.119 15 times in 4 days.",
-    "raised": 723600.0,
-    "urgent": 2,
-    "targets": [
-     "10.110.19.119"
-    ],
-    "why": [
-     "83% of the calls said the same, and 83% got the same answer. A wrong password always looks the same from outside.",
-     "The usual pause between two of them is 2 hours.",
-     "It began on Monday, 05 January at 17:06. Before that, 10.133.180.72 had never signed in there."
-    ]
-   },
-   {
-    "kind": "slow guessing",
-    "thing": "slow guessing by 10.125.85.208 at 10.118.4.90 port 22",
-    "source": "10.125.85.208",
-    "detail": "10.125.85.208 called port 22 (SSH) of 10.118.4.90 12 times in 22 h.",
-    "raised": 727200.0,
-    "urgent": 2,
-    "targets": [
-     "10.118.4.90"
-    ],
-    "why": [
-     "92% of the calls said the same, and 92% got the same answer. A wrong password always looks the same from outside.",
-     "The usual pause between two of them is 2 hours.",
-     "It began on Thursday, 08 January at 17:05. Before that, 10.125.85.208 had never signed in there."
-    ]
-   },
-   {
-    "kind": "slow guessing",
-    "thing": "slow guessing by 10.222.183.0 at 10.107.100.204 port 22",
-    "source": "10.222.183.0",
-    "detail": "10.222.183.0 called port 22 (SSH) of 10.107.100.204 12 times in 22 h.",
-    "raised": 820800.0,
-    "urgent": 2,
-    "targets": [
-     "10.107.100.204"
-    ],
-    "why": [
-     "92% of the calls said the same, and 92% got the same answer. A wrong password always looks the same from outside.",
-     "The usual pause between two of them is 2 hours.",
-     "It began on Friday, 09 January at 18:41. Before that, 10.222.183.0 had never signed in there."
+     "It began on Tuesday, 6 January at 17:32. Before that, 10.84.107.24 had never signed in there."
     ]
    },
    {
@@ -2935,22 +2887,6 @@
    },
    {
     "kind": "slow guessing",
-    "thing": "slow guessing by 10.105.121.64 at 10.58.50.218 port 1433",
-    "source": "10.105.121.64",
-    "detail": "10.105.121.64 called port 1433 (SQL Server) of 10.58.50.218 2,543 times in 47 h.",
-    "raised": 907200.0,
-    "urgent": 2,
-    "targets": [
-     "10.58.50.218"
-    ],
-    "why": [
-     "100% of the calls said the same, and 83% got the same answer. A wrong password always looks the same from outside.",
-     "The usual pause between two of them is 14 minutes.",
-     "It began on Friday, 09 January at 18:02. Before that, 10.105.121.64 had never signed in there."
-    ]
-   },
-   {
-    "kind": "slow guessing",
     "thing": "slow guessing by 10.167.25.192 at 10.217.123.80 port 21",
     "source": "10.167.25.192",
     "detail": "10.167.25.192 called port 21 (FTP) of 10.217.123.80 1,716 times in 9 days.",
@@ -2962,7 +2898,7 @@
     "why": [
      "98% of the calls said the same, and 100% got the same answer. A wrong password always looks the same from outside.",
      "The usual pause between two of them is 2 minutes.",
-     "It began on Tuesday, 06 January at 17:23. Before that, 10.167.25.192 had never signed in there."
+     "It began on Tuesday, 6 January at 17:23. Before that, 10.167.25.192 had never signed in there."
     ]
    }
   ]

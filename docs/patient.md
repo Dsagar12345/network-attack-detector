@@ -125,7 +125,7 @@ A laboratory in Los Alamos has published who called whom inside its own network,
 | --- | ---: |
 | Computers on one day | 604 |
 | Days | 14 |
-| Alerts: slow password guessing | 10 |
+| Alerts: slow password guessing | 6 |
 | Alerts: sign-ins at many new computers | 2 |
 <!-- end company -->
 
@@ -145,13 +145,15 @@ For the last test, I played three attacks of my own lab in slow motion. The pack
 | 10 seconds | 51 s, model | 44 s, model | 41 s, model |
 | 60 seconds | 61 min, memory | 6 min, model | 4 min, model |
 | 5 minutes | 2 h, memory | 6 h, memory | 25 min, model |
-| 30 minutes | 10 h, memory | 6 h, memory | 16 h, memory |
-| 60 minutes | 20 h, memory | 12 h, memory | 17 h, memory |
-| 2 hours | 41 h, memory | 24 h, memory | 34 h, memory |
+| 30 minutes | 12 h, memory | 6 h, memory | 16 h, memory |
+| 60 minutes | 24 h, memory | 12 h, memory | 17 h, memory |
+| 2 hours | 47 h, memory | 24 h, memory | 34 h, memory |
 | 4 hours | no alert | 2 days, memory | no alert |
 <!-- end patience in detail -->
 
 Without the memory, there would be an alert only where the table says "model".
+
+I also tried it with a real Nmap in the running lab, one port a minute, for half an hour. The model noticed nothing. The memory raised an alert at its next look, and said which ports were open.
 
 ## What it can't do
 

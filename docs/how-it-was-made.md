@@ -129,6 +129,8 @@ The model needs three suspicious connections within ten minutes, so a patient at
 
 **Two alerts about one attack are one too many.** The memory also finds a fast port scan, an hour later. So it now looks first whether the model has said it already.
 
+**Sending a file looked like a closed port.** FTP opens another port for every file. If somebody sends one, the server only says that it got it, and that isn't counted as data. So for the memory, a computer that sends 20 files had tried 20 closed ports. I only noticed that when I tried a real slow scan in the lab: the alert said 32 ports, and I had tried 30. Now a port counts as open if it accepts the call.
+
 **I took one check out again.** The detector also looked for regular calls between two computers in the same network, because an infected computer may get its orders from another one. In the real company, that raised about three false alerts a day, and no change made it much better. None of my recordings has such an attack, so I couldn't even say what it was good for.
 
 **A weekend made everything new.** At the end, I asked myself what happens if the sensor is off for a few days. Then everything that had begun in the meantime looked new to it, and the alerts said "before that, nobody here had called it". But the sensor couldn't know that. Now it needs three days again after a break, and its alerts say so.
