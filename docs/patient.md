@@ -76,7 +76,7 @@ Researchers in Arizona built a small company in the cloud, with programs that wo
 In these 41 days, 3 other alerts were wrong. That is one every 14 days.
 <!-- end exercise wrong -->
 
-Two of them were about the same chat. The third one was about four of these programs, which opened the same website every minute.
+Two of them were about the same chat. The third one was about several of these programs, which opened the same website every minute.
 
 ![The alert about the first infected computer. Its calls have the same pause again and again. A person who comes back to a website looks different](patient.png)
 
