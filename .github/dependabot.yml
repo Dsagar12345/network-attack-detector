@@ -1,13 +1,17 @@
 # Once a week, GitHub looks for new versions and suggests them. The tests then say whether they work.
+# It waits for a week, because somebody may have hidden an attack in a new version. Security updates don't wait.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /
     schedule: {interval: weekly}
+    cooldown: {default-days: 7}
     groups: {python: {patterns: ["*"]}}
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
+    cooldown: {default-days: 7}
   - package-ecosystem: docker
     directories: [/, /lab/server, /lab/kali]
     schedule: {interval: weekly}
+    cooldown: {default-days: 7}

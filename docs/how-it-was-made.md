@@ -143,3 +143,5 @@ The model needs three suspicious connections within ten minutes, so a patient at
 - A recording with an impossible time, long after the year 2106, stopped the detector.
 
 Each of them has a test now.
+
+**The buttons on the page didn't work.** My very last check was to click on everything in a real browser. Every decision was refused, and that had been so for six days. The page only accepts a click that comes from the page itself. Otherwise, any website could say that an attack is harmless. But I had also told the browser to keep to itself where somebody comes from, so it said "null" even for the page's own buttons. All tests were green, because their client isn't a browser. Now some of them click in a real one.

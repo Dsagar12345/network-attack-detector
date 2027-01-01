@@ -195,19 +195,31 @@ def test_decide(store, page):
     assert "No alert is waiting" in page.get("/").text
 
 
+@pytest.mark.parametrize("said, status", [
+    ({}, 303),  # a program, like the AI analyst
+    ({"Sec-Fetch-Site": "same-origin", "Origin": "http://localhost:8090"}, 303),
+    ({"Sec-Fetch-Site": "same-origin", "Origin": "null"}, 303),  # a browser that keeps its origin to itself
+    ({"Sec-Fetch-Site": "cross-site", "Origin": "http://evil.example"}, 403),
+    ({"Sec-Fetch-Site": "cross-site", "Origin": "null"}, 403),
+    ({"Sec-Fetch-Site": "same-site", "Origin": "http://localhost:1"}, 403),
+    ({"Origin": "http://localhost:8090"}, 303),  # old browsers say only this
+    ({"Origin": "http://localhost:1"}, 403),
+    ({"Origin": "http://evil.example"}, 403),
+    ({"Origin": "null"}, 403),
+])  # fmt: skip
+def test_who_may_decide(store, page, said, status):
+    alert = fill(store)
+    for path, form in ((f"/alert/{alert.id}", {"verdict": "attack"}), ("/forget", {})):
+        assert page.post(path, data=form, headers=said).status_code == status
+    assert store.alert(alert.id)["verdict"] == ("attack" if status == 303 else None)
+
+
 def test_strangers_stay_out(store, page):
     alert = fill(store)
-    assert (
-        page.post(
-            f"/alert/{alert.id}", data={"verdict": "harmless"}, headers={"Sec-Fetch-Site": "cross-site"}
-        ).status_code
-        == 403
-    )
-    for origin, status in (("http://evil.example", 403), ("http://localhost:1", 403), ("http://localhost:8090", 303)):
-        answer = page.post(f"/alert/{fill(store).id}", data={"verdict": "attack"}, headers={"Origin": origin})
-        assert answer.status_code == status, "old browsers send only this"
     assert page.post(f"/alert/{alert.id}", data={"verdict": "whatever"}).status_code == 422
     assert page.post("/alert/999", data={"verdict": "attack"}).status_code == 404
+    for path in (f"/alert/{10**30}", f"/api/alerts/{10**30}", "/alert/one", "/alert/1%20OR%201=1"):
+        assert page.get(path).status_code == 422
     assert page.get("/", headers={"Host": "evil.example"}).status_code == 400
     assert store.alert(alert.id)["verdict"] is None
 

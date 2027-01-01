@@ -20,7 +20,7 @@ from typing import Annotated, Any
 
 import jinja2
 import uvicorn
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Path, Request, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -38,6 +38,7 @@ SHOWN = 40  # so many findings on the page of an alert
 LEARNS = [kind for kind in KINDS if kind not in BY_RULES + BY_DAYS]
 FORM_TIME = "%Y-%m-%dT%H:%M"  # as browsers want it
 LEARNING = 600  # seconds. If the program that learns has been silent for longer, it isn't running
+Number = Annotated[int, Path(lt=2**63)]  # of an alert. The database has no room for longer ones
 AGAIN = 90  # days. After that, somebody should look at it again
 ONLY_FROM_HERE = "; ".join(
     [
@@ -250,7 +251,8 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
         answer = await call_next(request)
         answer.headers["Content-Security-Policy"] = ONLY_FROM_HERE
         answer.headers["X-Content-Type-Options"] = "nosniff"
-        answer.headers["Referrer-Policy"] = "no-referrer"
+        # Only this page may know where somebody comes from. With "no-referrer", a browser doesn't even tell this page
+        answer.headers["Referrer-Policy"] = "same-origin"
         return answer
 
     @app.get("/", response_class=HTMLResponse)
@@ -258,20 +260,23 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
         return overview(store)
 
     @app.get("/alert/{number}", response_class=HTMLResponse)
-    def one(number: int) -> str:
+    def one(number: Number) -> str:
         if page := one_alert(store, number):
             return page
         raise HTTPException(404, "There is no alert with this number.")
 
-    def from_this_page(
-        sec_fetch_site: str = Header("same-origin"), origin: str = Header(""), host: str = Header("")
-    ) -> None:
-        if sec_fetch_site != "same-origin" or (origin and origin.partition("://")[2] != host):
+    def from_this_page(sec_fetch_site: str = Header(""), origin: str = Header(""), host: str = Header("")) -> None:
+        """A browser says where a click comes from, and no website can change that. Other programs say nothing."""
+        if sec_fetch_site:
+            here = sec_fetch_site == "same-origin"
+        else:  # old browsers only say the origin
+            here = not origin or origin.partition("://")[2] == host
+        if not here:
             raise HTTPException(403, "Only this page can save a decision.")
 
     @app.post("/alert/{number}", dependencies=[Depends(from_this_page)])
     def decide(
-        number: int,
+        number: Number,
         verdict: str = Form(pattern="^(attack|harmless)$"),
         note: str = Form("", max_length=2000),
         again: str = Form("", pattern="^(yes)?$"),
@@ -323,7 +328,7 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
         return store.alerts()
 
     @app.get("/api/alerts/{number}")
-    def with_proof(number: int) -> dict[str, Any]:
+    def with_proof(number: Number) -> dict[str, Any]:
         """One alert, with everything that the page shows about it. Attackers have chosen some of these words."""
         if alert := store.alert(number):
             return alert
