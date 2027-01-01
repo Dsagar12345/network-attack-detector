@@ -143,9 +143,11 @@ TEMPLATES.filters["median"] = statistics.median
 
 
 def state(store: Store) -> dict[str, Any]:
+    """What the sensor says about itself. The learning part writes there too, and it may have started first."""
     sensor = store.sensor()
-    silent = time.time() - sensor["seen"] if sensor else None
-    return {"sensor": sensor, "silent": silent}
+    if "seen" not in sensor:
+        return {"sensor": {}, "silent": None}
+    return {"sensor": sensor, "silent": time.time() - sensor["seen"]}
 
 
 def names(alert: dict[str, Any], findings: list[dict[str, Any]]) -> list[str]:
@@ -347,8 +349,7 @@ def make_app(database: str | pathlib.Path, hosts: Iterable[str] = ("localhost", 
     @app.get("/health")
     def health() -> Response:
         """200 if the sensor is alive, and 503 if it isn't."""
-        sensor = store.sensor()
-        alive = bool(sensor) and time.time() - sensor["seen"] < SILENT
+        alive = time.time() - store.sensor().get("seen", 0) < SILENT
         return JSONResponse({"sensor": "alive" if alive else "silent"}, status_code=200 if alive else 503)
 
     return app

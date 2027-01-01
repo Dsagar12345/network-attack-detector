@@ -99,6 +99,13 @@ def test_nothing_yet(page):
     assert answer.status_code == 200 and "Nothing suspicious so far" in answer.text and "hasn't started" in answer.text
 
 
+def test_the_learning_part_was_faster(store, page):
+    """It writes into the same table as the sensor, which has to read the model and the rules first."""
+    store.learning()
+    test_nothing_yet(page)
+    assert [page.get(path).status_code for path in ("/learned", "/metrics", "/health")] == [200, 200, 503]
+
+
 @pytest.mark.parametrize("kind, thing, targets, says", [
     ("control", "control of 10.0.0.1 port 22", 1, "calls to 10.0.0.1, port 22, from any computer"),
     ("beacon", "beacon to 10.0.0.1 port 22", 1, "calls to 10.0.0.1, port 22, from any computer"),
