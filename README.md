@@ -193,11 +193,11 @@ Then open some of the alerts and say what they were. A minute later, the page "L
 
 - `docker compose run --rm update` gets the free rules of the community, about 53,000 of them. The sensor starts to use them within a minute. It needs about 450 MB of memory then.
 - `docker compose stop` stops the lab, and `start-lab.cmd` starts it again.
-- `docker compose down -v` deletes the lab and its alerts.
+- `docker compose down -v --remove-orphans` deletes the lab and its alerts.
 
 ### With the Active Directory lab
 
-If my [Active Directory lab](https://github.com/Dsagar12345/ad-attack-detection-lab) lies next to this folder and is on, `start-lab.cmd` also sends the alerts to its Splunk. They appear in its dashboard, in the same list as the alerts from the Windows logs. The search `index=alerts sensor=network` finds only these.
+If my [Active Directory lab](https://github.com/Dsagar12345/ad-attack-detection-lab) lies next to this folder and is on, `start-lab.cmd` also sends the alerts to its Splunk. They appear in its dashboard, in the same list as the alerts from the Windows logs. The search `index=alerts sensor=network` finds only these. The container that sends them goes on after `docker compose stop`, until you type `docker stop detector-splunk-sender`.
 
 ### Watch your own network
 

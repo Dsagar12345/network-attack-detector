@@ -161,6 +161,12 @@ def test_the_list_names_the_worst_weakness_first():
     assert names(alert, [loot]) == [loot["title"]], "better than nothing"
 
 
+def test_an_upload_has_no_number_of_connections(store, page):
+    """The memory only knows how much was sent on that day."""
+    fill(store, kind="upload", thing="upload by 10.0.0.9 to 10.0.0.1", connections=1)
+    assert '<td class="count"></td>' in page.get("/").text
+
+
 def test_one_alert(store, page):
     alert = fill(store)
     text = page.get(f"/alert/{alert.id}").text

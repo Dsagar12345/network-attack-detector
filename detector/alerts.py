@@ -29,8 +29,8 @@ KINDS = {
     "scan": Kind(
         "Port scan",
         "T1046",
-        "Find out which computer {source} is. If nobody is checking the network on purpose, disconnect it. "
-        "Then see which of the ports that answered have to be open at all.",
+        "Find out which computer {source} is. If nobody is checking the network on purpose, disconnect it, or "
+        "block it if it is a stranger. Then see which of the ports that answered have to be open at all.",
     ),
     "guessing": Kind(
         "Password guessing",
@@ -93,8 +93,8 @@ KINDS = {
     "slow scan": Kind(
         "Slow port scan",
         "T1046",
-        "Find out which program on {source} does that, or who is checking the network on purpose. If nobody knows, "
-        "disconnect {source}. Whoever takes so much time may not want to be noticed.",
+        "If {source} is a stranger, block it. If it is yours, find out which program does that, or who is checking "
+        "the network on purpose. If nobody knows, disconnect it, because whoever takes so much time may be hiding.",
     ),
     "slow guessing": Kind(
         "Slow password guessing",

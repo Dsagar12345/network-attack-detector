@@ -2,6 +2,7 @@
 
 import functools
 import http.server
+import os
 import threading
 import time
 
@@ -20,7 +21,12 @@ def browser():
         try:
             one = program.chromium.launch()
         except playwright.Error:
-            one = program.chromium.launch(channel="chrome")  # GitHub's computers already have this one
+            try:
+                one = program.chromium.launch(channel="chrome")  # GitHub's computers already have this one
+            except playwright.Error:
+                if "GITHUB_ACTIONS" in os.environ:
+                    raise
+                pytest.skip("Playwright has no browser here")
         yield one
         one.close()
 

@@ -189,7 +189,7 @@ What counts here is always the same: is it new, and does anybody else do it? So 
 
 1. Find out which program does it, or who is checking the network on purpose.
 2. Read in the alert which ports did answer. That is what the attacker knows now.
-3. If nobody can explain it, disconnect the computer.
+3. If nobody can explain it, disconnect the computer. If it is a stranger from outside, block its address.
 
 ### Slow password guessing
 
