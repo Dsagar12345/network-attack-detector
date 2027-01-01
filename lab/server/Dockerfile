@@ -1,6 +1,6 @@
 # The server that gets attacked. It has a website, SSH and FTP, and Rohan has an easy password.
 # On port 8080, somebody forgot an old website. Its Apache is from September 2021, and has CVE-2021-41773.
-FROM httpd:2.4.49 AS old
+FROM httpd:2.4.72 AS old
 RUN sed -i 's/^Listen 80$/Listen 8080/; s/Require all denied/Require all granted/; s#/proc/self/fd/.#/dev/null#' /usr/local/apache2/conf/httpd.conf \
  && printf 'LoadModule cgid_module modules/mod_cgid.so\nServerName old\n' >> /usr/local/apache2/conf/httpd.conf
 
