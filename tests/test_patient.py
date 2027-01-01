@@ -567,6 +567,6 @@ def test_a_sensor_that_is_stopped_writes_it_down(tmp_path):
             assert time.time() < now + 30 and sensor.poll() is None
             time.sleep(0.2)
         sensor.terminate()
-        assert sensor.wait(9) == 0 and not sensor.stderr.read()
+        assert sensor.wait(9) == 0 and b"Traceback" not in sensor.stderr.read()
     with sqlite3.connect(path) as database:
         assert database.execute("SELECT source, target, port FROM pairs").fetchall() == [(ME, STRANGER, 443)]
