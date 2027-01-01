@@ -9,6 +9,7 @@ services:
     environment:
       TZ: Asia/Kolkata
       SPLUNK_ADDRESS: https://splunk:8089
+      SPLUNK_CERTIFICATE: none          # it has made its own, and the password never leaves this computer
       SPLUNK_PASSWORD: ${SPLUNK_PASSWORD:?it is in the .env of the Active Directory lab}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

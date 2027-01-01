@@ -15,3 +15,7 @@ updates:
     directories: [/, /lab/server, /lab/kali]
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
+    ignore:
+      - dependency-name: httpd          # the old Apache with a known weakness. It is there to be attacked
+      - dependency-name: python         # a new Python comes out some time before onnxruntime works with it
+        update-types: [version-update:semver-minor, version-update:semver-major]

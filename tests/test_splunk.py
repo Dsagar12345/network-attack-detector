@@ -56,13 +56,28 @@ def test_every_alert_once(store, splunk):  # noqa: F811
 
 
 @pytest.mark.parametrize(
-    ("address", "checked"),
-    [("https://127.0.0.1:8089", False), ("https://splunk:8089", False), ("https://splunk.example.com:8089", True)],
+    ("address", "certificate", "checked"),
+    [
+        ("https://127.0.0.1:8089", "", False),
+        ("https://[::1]:8089", "", False),
+        ("https://splunk:8089", "none", False),
+        ("https://splunk:8089", "", True),  # a company can have a server with this name
+        ("https://splunk.example.com:8089", "", True),
+        ("https://[2001:db8::5]:8089", "", True),
+        ("https://167837955:8089", "", True),  # another way to write 10.1.2.3
+    ],
 )
-def test_the_password_only_goes_to_the_real_splunk(address, checked):
-    """In the lab, Splunk has a certificate that nobody can check. Anywhere else, it has to be a good one."""
+def test_the_password_only_goes_to_the_real_splunk(address, certificate, checked, monkeypatch):
+    """On this computer, Splunk has a certificate that nobody can check. Anywhere else, it has to be a good one."""
+    monkeypatch.setenv("SPLUNK_CERTIFICATE", certificate)
     (secure,) = [one for one in opener(address).handlers if isinstance(one, urllib.request.HTTPSHandler)]
     assert (secure._context.verify_mode == ssl.CERT_REQUIRED and secure._context.check_hostname) == checked
+
+
+def test_everybody_could_read_the_password(monkeypatch):
+    monkeypatch.delenv("SPLUNK_CERTIFICATE", raising=False)
+    with pytest.raises(ValueError, match="https"):
+        opener("http://splunk.example.com:8089")
 
 
 def test_not_too_early(store, splunk):  # noqa: F811

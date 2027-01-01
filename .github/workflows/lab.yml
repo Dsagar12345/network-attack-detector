@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
     paths: [detector/**, model/**, rules/**, lab/**, Dockerfile, docker-compose.yml, requirements.txt, requirements-learning.txt, .github/workflows/lab.yml]
+  pull_request:                       # a new version of a program could break the lab, and the other tests wouldn't notice
+    paths: [lab/**, Dockerfile, docker-compose.yml, requirements.txt, requirements-learning.txt]
   schedule:
     - cron: "30 3 * * 1"          # Mondays at 9:00 in India, to notice when a new version of a tool breaks something
   workflow_dispatch:
