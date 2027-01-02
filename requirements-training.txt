@@ -1,4 +1,4 @@
 # Only for the training, on top of requirements.txt and requirements-learning.txt.
 # The versions that made the model are in model/card.json.
 pyyaml
-torch>=2.5
+torch>=2.16.0
